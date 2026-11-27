@@ -39,6 +39,9 @@ public class Reservation {
     @Column(name = "agency_name", nullable = false, length = 120)
     private String agencyName;
 
+    @Column(name = "agency_owner_user_id")
+    private Long agencyOwnerUserId;
+
     @Column(name = "vehicle_id", nullable = false)
     private Long vehicleId;
 
@@ -141,6 +144,14 @@ public class Reservation {
 
     public void setAgencyName(String agencyName) {
         this.agencyName = agencyName;
+    }
+
+    public Long getAgencyOwnerUserId() {
+        return agencyOwnerUserId;
+    }
+
+    public void setAgencyOwnerUserId(Long agencyOwnerUserId) {
+        this.agencyOwnerUserId = agencyOwnerUserId;
     }
 
     public Long getVehicleId() {

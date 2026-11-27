@@ -1,6 +1,5 @@
 package com.gldra.agency.api;
 
-import com.gldra.agency.api.dto.AgencyNotificationResponse;
 import com.gldra.agency.api.dto.AgencyRequest;
 import com.gldra.agency.api.dto.AgencyResponse;
 import com.gldra.agency.domain.AgencyStatus;
@@ -48,25 +47,6 @@ public class AgencyController {
         return agencyService.updateMine(user.userId(), request);
     }
 
-    @GetMapping("/me/notifications")
-    @PreAuthorize("hasRole('AGENCY')")
-    public List<AgencyNotificationResponse> notifications(@AuthenticationPrincipal JwtUser user) {
-        return agencyService.listNotifications(user.userId());
-    }
-
-    @GetMapping("/me/notifications/unread-count")
-    @PreAuthorize("hasRole('AGENCY')")
-    public UnreadCount unreadCount(@AuthenticationPrincipal JwtUser user) {
-        return new UnreadCount(agencyService.countUnreadNotifications(user.userId()));
-    }
-
-    @PatchMapping("/me/notifications/{notificationId}/read")
-    @PreAuthorize("hasRole('AGENCY')")
-    public AgencyNotificationResponse markNotificationRead(@AuthenticationPrincipal JwtUser user,
-                                                           @PathVariable Long notificationId) {
-        return agencyService.markNotificationRead(user.userId(), notificationId);
-    }
-
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('AGENCY')")
@@ -90,8 +70,5 @@ public class AgencyController {
     @GetMapping("/{id}")
     public AgencyResponse get(@PathVariable Long id) {
         return agencyService.get(id);
-    }
-
-    public record UnreadCount(long count) {
     }
 }

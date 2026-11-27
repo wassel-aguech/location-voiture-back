@@ -5,6 +5,7 @@ import com.gldra.reservation.api.dto.CreateReservationRequest;
 import com.gldra.reservation.api.dto.ReservationResponse;
 import com.gldra.reservation.api.dto.VehicleSnapshot;
 import com.gldra.reservation.client.AgencyLookupClient;
+import com.gldra.reservation.client.NotificationClient;
 import com.gldra.reservation.client.VehicleLookupClient;
 import com.gldra.reservation.domain.Reservation;
 import com.gldra.reservation.domain.ReservationRepository;
@@ -40,13 +41,16 @@ public class ReservationService {
     private final ReservationRepository reservationRepository;
     private final VehicleLookupClient vehicleLookupClient;
     private final AgencyLookupClient agencyLookupClient;
+    private final NotificationClient notificationClient;
 
     public ReservationService(ReservationRepository reservationRepository,
                               VehicleLookupClient vehicleLookupClient,
-                              AgencyLookupClient agencyLookupClient) {
+                              AgencyLookupClient agencyLookupClient,
+                              NotificationClient notificationClient) {
         this.reservationRepository = reservationRepository;
         this.vehicleLookupClient = vehicleLookupClient;
         this.agencyLookupClient = agencyLookupClient;
+        this.notificationClient = notificationClient;
     }
 
     @Transactional
@@ -76,6 +80,7 @@ public class ReservationService {
         reservation.setClientEmail(client.email());
         reservation.setAgencyId(vehicle.agencyId());
         reservation.setAgencyName(vehicle.agencyName());
+        reservation.setAgencyOwnerUserId(lookupAgencyOwner(vehicle.agencyId()));
         reservation.setVehicleId(vehicle.id());
         reservation.setVehicleLabel(vehicle.label());
         reservation.setVehicleImage(vehicle.imageUrl());
@@ -89,11 +94,13 @@ public class ReservationService {
         reservation.setNotes(trimToNull(request.notes()));
 
         Reservation saved = reservationRepository.save(reservation);
-        notifyAgency(saved, "RESERVATION_CREATED", "Nouvelle réservation",
+        notifyUser(saved.getAgencyOwnerUserId(), "AGENCY", "RESERVATION_CREATED",
+                "Nouvelle réservation",
                 saved.getClientName() + " souhaite réserver " + saved.getVehicleLabel()
                         + " du " + DATE_FORMAT.format(saved.getStartDate())
                         + " au " + DATE_FORMAT.format(saved.getEndDate())
-                        + " (référence " + saved.getReference() + ").");
+                        + " (référence " + saved.getReference() + ").",
+                "/agence");
         return ReservationResponse.from(saved);
     }
 
@@ -151,7 +158,9 @@ public class ReservationService {
         }
 
         reservation.setStatus(target);
-        return ReservationResponse.from(reservationRepository.save(reservation));
+        Reservation saved = reservationRepository.save(reservation);
+        notifyClientStatus(saved, target);
+        return ReservationResponse.from(saved);
     }
 
     @Transactional
@@ -169,10 +178,72 @@ public class ReservationService {
 
         reservation.setStatus(ReservationStatus.CANCELLED);
         Reservation saved = reservationRepository.save(reservation);
-        notifyAgency(saved, "RESERVATION_CANCELLED", "Réservation annulée",
+        notifyUser(saved.getAgencyOwnerUserId(), "AGENCY", "RESERVATION_CANCELLED",
+                "Réservation annulée",
                 saved.getClientName() + " a annulé sa réservation " + saved.getReference()
-                        + " pour " + saved.getVehicleLabel() + ".");
+                        + " pour " + saved.getVehicleLabel() + ".",
+                "/agence");
         return ReservationResponse.from(saved);
+    }
+
+    private void notifyClientStatus(Reservation reservation, ReservationStatus status) {
+        String type;
+        String title;
+        String message;
+        switch (status) {
+            case CONFIRMED -> {
+                type = "RESERVATION_CONFIRMED";
+                title = "Réservation confirmée";
+                message = "Votre réservation " + reservation.getReference() + " pour "
+                        + reservation.getVehicleLabel() + " est confirmée par "
+                        + reservation.getAgencyName() + ".";
+            }
+            case REJECTED -> {
+                type = "RESERVATION_REJECTED";
+                title = "Réservation refusée";
+                message = "Votre réservation " + reservation.getReference() + " a été refusée par "
+                        + reservation.getAgencyName() + ".";
+            }
+            case ONGOING -> {
+                type = "SYSTEM";
+                title = "Location en cours";
+                message = "Votre location de " + reservation.getVehicleLabel() + " a débuté.";
+            }
+            case COMPLETED -> {
+                type = "RESERVATION_COMPLETED";
+                title = "Location terminée";
+                message = "Merci d'avoir loué " + reservation.getVehicleLabel()
+                        + ". Nous espérons vous revoir bientôt.";
+            }
+            default -> {
+                return;
+            }
+        }
+        notifyUser(reservation.getClientUserId(), "CLIENT", type, title, message, "/client");
+    }
+
+    private void notifyUser(Long recipientId, String recipientRole, String type,
+                            String title, String message, String link) {
+        if (recipientId == null) {
+            return;
+        }
+        try {
+            notificationClient.notifyUser(recipientId, recipientRole, type, title, message, link);
+        } catch (Exception exception) {
+            log.warn("Impossible d'envoyer la notification à {} {} : {}",
+                    recipientRole, recipientId, exception.getMessage());
+        }
+    }
+
+    private Long lookupAgencyOwner(Long agencyId) {
+        try {
+            AgencyRef agency = agencyLookupClient.findById(agencyId);
+            return agency == null ? null : agency.ownerUserId();
+        } catch (Exception exception) {
+            log.warn("Impossible de résoudre le propriétaire de l'agence {} : {}",
+                    agencyId, exception.getMessage());
+            return null;
+        }
     }
 
     private void checkReadAccess(JwtUser user, Reservation reservation) {
@@ -279,15 +350,6 @@ public class ReservationService {
     private String resolvePickupCity(String requestedCity, String vehicleCity) {
         String city = trimToNull(requestedCity);
         return city == null ? vehicleCity : city;
-    }
-
-    private void notifyAgency(Reservation reservation, String type, String title, String message) {
-        try {
-            agencyLookupClient.notifyAgency(reservation.getAgencyId(), title, message, type);
-        } catch (Exception exception) {
-            log.warn("Impossible d'envoyer la notification à l'agence {} : {}",
-                    reservation.getAgencyId(), exception.getMessage());
-        }
     }
 
     private String trimToNull(String value) {

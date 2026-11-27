@@ -25,14 +25,10 @@ public class AgencyLookupClient {
                 .body(AgencyRef.class);
     }
 
-    public void notifyAgency(Long agencyId, String title, String message, String type) {
-        restClient.post()
-                .uri("/api/internal/agencies/{agencyId}/notifications", agencyId)
-                .body(new NotificationPayload(title, message, type))
+    public AgencyRef findById(Long agencyId) {
+        return restClient.get()
+                .uri("/api/internal/agencies/{agencyId}", agencyId)
                 .retrieve()
-                .toBodilessEntity();
-    }
-
-    private record NotificationPayload(String title, String message, String type) {
+                .body(AgencyRef.class);
     }
 }

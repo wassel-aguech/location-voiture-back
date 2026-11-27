@@ -3,16 +3,14 @@ package com.gldra.agency.api;
 import com.gldra.agency.api.dto.AgencyRequest;
 import com.gldra.agency.api.dto.AgencyResponse;
 import com.gldra.agency.api.dto.AgencySummary;
-import com.gldra.agency.api.dto.AgencyNotificationResponse;
-import com.gldra.agency.api.dto.CreateNotificationRequest;
+import com.gldra.agency.client.NotificationClient;
 import com.gldra.agency.domain.Agency;
-import com.gldra.agency.domain.AgencyNotification;
-import com.gldra.agency.domain.AgencyNotificationRepository;
 import com.gldra.agency.domain.AgencyRepository;
 import com.gldra.agency.domain.AgencyStatus;
-import com.gldra.agency.domain.NotificationType;
 import java.util.List;
 import java.util.Locale;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,13 +18,14 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AgencyService {
-    private final AgencyRepository agencyRepository;
-    private final AgencyNotificationRepository notificationRepository;
+    private static final Logger log = LoggerFactory.getLogger(AgencyService.class);
 
-    public AgencyService(AgencyRepository agencyRepository,
-                         AgencyNotificationRepository notificationRepository) {
+    private final AgencyRepository agencyRepository;
+    private final NotificationClient notificationClient;
+
+    public AgencyService(AgencyRepository agencyRepository, NotificationClient notificationClient) {
         this.agencyRepository = agencyRepository;
-        this.notificationRepository = notificationRepository;
+        this.notificationClient = notificationClient;
     }
 
     @Transactional(readOnly = true)
@@ -82,54 +81,37 @@ public class AgencyService {
     public AgencyResponse updateStatus(Long id, AgencyStatus status) {
         Agency agency = findAgency(id);
         agency.setStatus(status);
-        return AgencyResponse.from(agencyRepository.save(agency));
-    }
-
-    @Transactional(readOnly = true)
-    public List<AgencyNotificationResponse> listNotifications(Long ownerUserId) {
-        Agency agency = findAgencyByOwner(ownerUserId);
-        return notificationRepository.findByAgencyIdOrderByCreatedAtDesc(agency.getId()).stream()
-                .map(AgencyNotificationResponse::from)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public long countUnreadNotifications(Long ownerUserId) {
-        Agency agency = findAgencyByOwner(ownerUserId);
-        return notificationRepository.countByAgencyIdAndReadFalse(agency.getId());
-    }
-
-    @Transactional
-    public AgencyNotificationResponse markNotificationRead(Long ownerUserId, Long notificationId) {
-        Agency agency = findAgencyByOwner(ownerUserId);
-        AgencyNotification notification = notificationRepository.findById(notificationId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Notification introuvable"));
-
-        if (!notification.getAgencyId().equals(agency.getId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Cette notification ne vous appartient pas");
-        }
-
-        notification.setRead(true);
-        return AgencyNotificationResponse.from(notificationRepository.save(notification));
-    }
-
-    @Transactional
-    public AgencyNotificationResponse createNotification(Long agencyId, CreateNotificationRequest request) {
-        Agency agency = findAgency(agencyId);
-
-        AgencyNotification notification = new AgencyNotification();
-        notification.setAgencyId(agency.getId());
-        notification.setTitle(request.title());
-        notification.setMessage(request.message());
-        notification.setType(request.type() == null ? NotificationType.SYSTEM : request.type());
-        return AgencyNotificationResponse.from(notificationRepository.save(notification));
+        Agency saved = agencyRepository.save(agency);
+        notifyStatusChange(saved);
+        return AgencyResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
     public AgencySummary findOwnerSummary(Long ownerUserId) {
         return AgencySummary.from(findAgencyByOwner(ownerUserId));
+    }
+
+    @Transactional(readOnly = true)
+    public AgencySummary findSummary(Long id) {
+        return AgencySummary.from(findAgency(id));
+    }
+
+    private void notifyStatusChange(Agency agency) {
+        boolean active = agency.getStatus() == AgencyStatus.ACTIVE;
+        try {
+            notificationClient.notifyUser(
+                    agency.getOwnerUserId(),
+                    "AGENCY",
+                    active ? "AGENCY_APPROVED" : "AGENCY_SUSPENDED",
+                    active ? "Agence approuvée" : "Agence suspendue",
+                    active
+                            ? "Votre agence " + agency.getName() + " est désormais visible sur Driveo."
+                            : "Votre agence " + agency.getName() + " a été suspendue par un administrateur.",
+                    "/agence");
+        } catch (Exception exception) {
+            log.warn("Impossible d'envoyer la notification à l'agence {} : {}",
+                    agency.getId(), exception.getMessage());
+        }
     }
 
     private Agency findAgency(Long id) {
