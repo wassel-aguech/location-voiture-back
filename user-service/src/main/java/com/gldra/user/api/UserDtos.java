@@ -1,5 +1,6 @@
 package com.gldra.user.api;
 
+import com.gldra.user.domain.FavoriteVehicle;
 import com.gldra.user.domain.Role;
 import com.gldra.user.domain.User;
 import jakarta.validation.constraints.Email;
@@ -27,6 +28,12 @@ public final class UserDtos {
     public record UserSummary(Long id, String fullName, String email, Role role) {
         public static UserSummary from(User user) {
             return new UserSummary(user.getId(), user.getFullName(), user.getEmail(), user.getRole());
+        }
+    }
+
+    public record FavoriteResponse(Long vehicleId, Instant createdAt) {
+        public static FavoriteResponse from(FavoriteVehicle favorite) {
+            return new FavoriteResponse(favorite.getVehicleId(), favorite.getCreatedAt());
         }
     }
 
