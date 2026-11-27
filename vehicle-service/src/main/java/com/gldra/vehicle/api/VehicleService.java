@@ -9,6 +9,7 @@ import com.gldra.vehicle.domain.Transmission;
 import com.gldra.vehicle.domain.Vehicle;
 import com.gldra.vehicle.domain.VehicleCategory;
 import com.gldra.vehicle.domain.VehicleRepository;
+import com.gldra.vehicle.domain.VehicleReviewRepository;
 import com.gldra.vehicle.domain.VehicleStatus;
 import java.math.BigDecimal;
 import java.time.Year;
@@ -24,11 +25,14 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class VehicleService {
     private final VehicleRepository vehicleRepository;
+    private final VehicleReviewRepository reviewRepository;
     private final AgencyLookupClient agencyLookupClient;
 
     public VehicleService(VehicleRepository vehicleRepository,
+                          VehicleReviewRepository reviewRepository,
                           AgencyLookupClient agencyLookupClient) {
         this.vehicleRepository = vehicleRepository;
+        this.reviewRepository = reviewRepository;
         this.agencyLookupClient = agencyLookupClient;
     }
 
@@ -116,6 +120,7 @@ public class VehicleService {
     public void delete(Long ownerUserId, Long vehicleId) {
         AgencyRef agency = requireActiveAgency(ownerUserId);
         Vehicle vehicle = requireOwnedVehicle(agency, vehicleId);
+        reviewRepository.deleteByVehicleId(vehicleId);
         vehicleRepository.delete(vehicle);
     }
 
