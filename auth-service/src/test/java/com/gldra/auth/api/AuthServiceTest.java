@@ -7,27 +7,23 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.gldra.auth.client.UserClient;
+import com.gldra.auth.domain.Role;
 import com.gldra.auth.security.JwtService;
-import com.gldra.auth.user.Role;
-import com.gldra.auth.user.User;
-import com.gldra.auth.user.UserRepository;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
     @Mock
-    private UserRepository userRepository;
-
-    @Mock
-    private PasswordEncoder passwordEncoder;
+    private UserClient userClient;
 
     @Mock
     private JwtService jwtService;
@@ -36,31 +32,34 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, passwordEncoder, jwtService);
+        authService = new AuthService(userClient, jwtService);
     }
 
     @Test
     void registerCreatesClientByDefaultAndNormalizesEmail() {
-        when(userRepository.existsByEmail("client@example.com")).thenReturn(false);
-        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
-        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(jwtService.generateToken(any(User.class))).thenReturn("token");
+        when(userClient.create(any(UserClient.CreateUserPayload.class)))
+                .thenReturn(new UserClient.UserSummary(1L, "Client Test", "client@example.com", Role.CLIENT));
+        when(jwtService.generateToken(1L, "client@example.com", "Client Test", Role.CLIENT))
+                .thenReturn("token");
 
         AuthDtos.AuthResponse response = authService.register(
                 new AuthDtos.RegisterRequest("Client Test", " Client@Example.com ", "secret123", null));
 
+        ArgumentCaptor<UserClient.CreateUserPayload> captor =
+                ArgumentCaptor.forClass(UserClient.CreateUserPayload.class);
+        verify(userClient).create(captor.capture());
+        assertThat(captor.getValue().email()).isEqualTo("client@example.com");
+        assertThat(captor.getValue().role()).isEqualTo(Role.CLIENT);
         assertThat(response.token()).isEqualTo("token");
-        assertThat(response.email()).isEqualTo("client@example.com");
-        assertThat(response.fullName()).isEqualTo("Client Test");
         assertThat(response.role()).isEqualTo(Role.CLIENT);
     }
 
     @Test
     void registerCreatesAgencyWhenRequested() {
-        when(userRepository.existsByEmail("agency@example.com")).thenReturn(false);
-        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
-        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(jwtService.generateToken(any(User.class))).thenReturn("token");
+        when(userClient.create(any(UserClient.CreateUserPayload.class)))
+                .thenReturn(new UserClient.UserSummary(2L, "Agence Test", "agency@example.com", Role.AGENCY));
+        when(jwtService.generateToken(2L, "agency@example.com", "Agence Test", Role.AGENCY))
+                .thenReturn("token");
 
         AuthDtos.AuthResponse response = authService.register(
                 new AuthDtos.RegisterRequest("Agence Test", "agency@example.com", "secret123", Role.AGENCY));
@@ -76,27 +75,25 @@ class AuthServiceTest {
                 .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                         .isEqualTo(HttpStatus.BAD_REQUEST));
 
-        verify(userRepository, never()).save(any(User.class));
+        verify(userClient, never()).create(any(UserClient.CreateUserPayload.class));
     }
 
     @Test
-    void registerRejectsDuplicateEmail() {
-        when(userRepository.existsByEmail("client@example.com")).thenReturn(true);
+    void registerMapsDuplicateEmailToConflict() {
+        when(userClient.create(any(UserClient.CreateUserPayload.class)))
+                .thenThrow(HttpClientErrorException.create(HttpStatus.CONFLICT, "Conflict", null, null, null));
 
         assertThatThrownBy(() -> authService.register(
                 new AuthDtos.RegisterRequest("Client Test", "client@example.com", "secret123", Role.CLIENT)))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                         .isEqualTo(HttpStatus.CONFLICT));
-
-        verify(userRepository, never()).save(any(User.class));
     }
 
     @Test
-    void loginRejectsWrongPassword() {
-        User user = user("client@example.com", Role.CLIENT);
-        when(userRepository.findByEmail("client@example.com")).thenReturn(Optional.of(user));
-        when(passwordEncoder.matches("wrong-password", "encoded")).thenReturn(false);
+    void loginMapsInvalidCredentialsToUnauthorized() {
+        when(userClient.authenticate(any(UserClient.AuthenticatePayload.class)))
+                .thenThrow(HttpClientErrorException.create(HttpStatus.UNAUTHORIZED, "Unauthorized", null, null, null));
 
         assertThatThrownBy(() -> authService.login(
                 new AuthDtos.LoginRequest("client@example.com", "wrong-password")))
@@ -107,22 +104,14 @@ class AuthServiceTest {
 
     @Test
     void profileReturnsUserData() {
-        when(userRepository.findByEmail("client@example.com"))
-                .thenReturn(Optional.of(user("client@example.com", Role.CLIENT)));
+        when(userClient.findByEmail("client@example.com"))
+                .thenReturn(new UserClient.UserSummary(1L, "Client Test", "client@example.com", Role.CLIENT));
 
         AuthDtos.UserProfile profile = authService.profile("client@example.com");
 
+        assertThat(profile.userId()).isEqualTo(1L);
         assertThat(profile.email()).isEqualTo("client@example.com");
         assertThat(profile.fullName()).isEqualTo("Client Test");
         assertThat(profile.role()).isEqualTo(Role.CLIENT);
-    }
-
-    private User user(String email, Role role) {
-        User user = new User();
-        user.setFullName("Client Test");
-        user.setEmail(email);
-        user.setPassword("encoded");
-        user.setRole(role);
-        return user;
     }
 }

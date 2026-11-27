@@ -1,6 +1,6 @@
 package com.gldra.auth.api;
 
-import com.gldra.auth.user.Role;
+import com.gldra.auth.domain.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

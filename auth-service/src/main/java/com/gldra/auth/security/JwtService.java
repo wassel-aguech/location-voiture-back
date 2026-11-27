@@ -1,6 +1,6 @@
 package com.gldra.auth.security;
 
-import com.gldra.auth.user.User;
+import com.gldra.auth.domain.Role;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -24,13 +24,13 @@ public class JwtService {
         this.expirationMs = expirationMs;
     }
 
-    public String generateToken(User user) {
+    public String generateToken(Long userId, String email, String fullName, Role role) {
         Date now = new Date();
         return Jwts.builder()
-                .subject(user.getEmail())
-                .claim("userId", user.getId())
-                .claim("fullName", user.getFullName())
-                .claim("role", user.getRole().name())
+                .subject(email)
+                .claim("userId", userId)
+                .claim("fullName", fullName)
+                .claim("role", role.name())
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + expirationMs))
                 .signWith(signingKey)
@@ -43,10 +43,6 @@ public class JwtService {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-    }
-
-    public String extractEmail(String token) {
-        return parseClaims(token).getSubject();
     }
 
     public boolean isValid(String token) {

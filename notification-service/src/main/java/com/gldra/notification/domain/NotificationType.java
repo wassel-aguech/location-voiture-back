@@ -1,0 +1,12 @@
+package com.gldra.notification.domain;
+
+public enum NotificationType {
+    RESERVATION_CREATED,
+    RESERVATION_CONFIRMED,
+    RESERVATION_REJECTED,
+    RESERVATION_CANCELLED,
+    RESERVATION_COMPLETED,
+    AGENCY_APPROVED,
+    AGENCY_SUSPENDED,
+    SYSTEM
+}
