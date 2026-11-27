@@ -1,0 +1,30 @@
+server:
+  port: ${VEHICLE_PORT:8084}
+
+spring:
+  application:
+    name: vehicle-service
+  datasource:
+    url: ${VEHICLE_DB_URL:jdbc:mysql://localhost:3306/location_vehicle?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${DB_USERNAME:root}
+    password: "${DB_PASSWORD:0000}"
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:change-this-secret-key-to-a-long-random-value-for-production}
+  internal:
+    api-key: ${INTERNAL_API_KEY:driveo-internal-api-key-2026-secure}

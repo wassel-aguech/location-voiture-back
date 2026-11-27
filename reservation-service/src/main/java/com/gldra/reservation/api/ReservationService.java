@@ -1,0 +1,299 @@
+package com.gldra.reservation.api;
+
+import com.gldra.reservation.api.dto.AgencyRef;
+import com.gldra.reservation.api.dto.CreateReservationRequest;
+import com.gldra.reservation.api.dto.ReservationResponse;
+import com.gldra.reservation.api.dto.VehicleSnapshot;
+import com.gldra.reservation.client.AgencyLookupClient;
+import com.gldra.reservation.client.VehicleLookupClient;
+import com.gldra.reservation.domain.Reservation;
+import com.gldra.reservation.domain.ReservationRepository;
+import com.gldra.reservation.domain.ReservationStatus;
+import com.gldra.reservation.security.JwtUser;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class ReservationService {
+    private static final Logger log = LoggerFactory.getLogger(ReservationService.class);
+    private static final Set<ReservationStatus> BLOCKING_STATUSES =
+            EnumSet.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED, ReservationStatus.ONGOING);
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final int MAX_RENTAL_DAYS = 60;
+
+    private final ReservationRepository reservationRepository;
+    private final VehicleLookupClient vehicleLookupClient;
+    private final AgencyLookupClient agencyLookupClient;
+
+    public ReservationService(ReservationRepository reservationRepository,
+                              VehicleLookupClient vehicleLookupClient,
+                              AgencyLookupClient agencyLookupClient) {
+        this.reservationRepository = reservationRepository;
+        this.vehicleLookupClient = vehicleLookupClient;
+        this.agencyLookupClient = agencyLookupClient;
+    }
+
+    @Transactional
+    public ReservationResponse create(JwtUser client, CreateReservationRequest request) {
+        validateDates(request.startDate(), request.endDate());
+        VehicleSnapshot vehicle = lookupVehicle(request.vehicleId());
+
+        if (!"AVAILABLE".equals(vehicle.status())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ce véhicule n'est pas disponible à la réservation");
+        }
+        if (reservationRepository.existsOverlapping(vehicle.id(), request.startDate(),
+                request.endDate(), BLOCKING_STATUSES)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ce véhicule est déjà réservé sur la période choisie");
+        }
+
+        int days = (int) ChronoUnit.DAYS.between(request.startDate(), request.endDate());
+        BigDecimal dailyPrice = vehicle.dailyPrice();
+        BigDecimal totalPrice = dailyPrice.multiply(BigDecimal.valueOf(days))
+                .setScale(2, RoundingMode.HALF_UP);
+
+        Reservation reservation = new Reservation();
+        reservation.setReference(generateReference());
+        reservation.setClientUserId(client.userId());
+        reservation.setClientName(client.fullName() == null ? client.email() : client.fullName());
+        reservation.setClientEmail(client.email());
+        reservation.setAgencyId(vehicle.agencyId());
+        reservation.setAgencyName(vehicle.agencyName());
+        reservation.setVehicleId(vehicle.id());
+        reservation.setVehicleLabel(vehicle.label());
+        reservation.setVehicleImage(vehicle.imageUrl());
+        reservation.setPickupCity(resolvePickupCity(request.pickupCity(), vehicle.city()));
+        reservation.setStartDate(request.startDate());
+        reservation.setEndDate(request.endDate());
+        reservation.setDays(days);
+        reservation.setDailyPrice(dailyPrice);
+        reservation.setTotalPrice(totalPrice);
+        reservation.setStatus(ReservationStatus.PENDING);
+        reservation.setNotes(trimToNull(request.notes()));
+
+        Reservation saved = reservationRepository.save(reservation);
+        notifyAgency(saved, "RESERVATION_CREATED", "Nouvelle réservation",
+                saved.getClientName() + " souhaite réserver " + saved.getVehicleLabel()
+                        + " du " + DATE_FORMAT.format(saved.getStartDate())
+                        + " au " + DATE_FORMAT.format(saved.getEndDate())
+                        + " (référence " + saved.getReference() + ").");
+        return ReservationResponse.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> listMine(Long clientUserId) {
+        return reservationRepository.findByClientUserIdOrderByCreatedAtDesc(clientUserId).stream()
+                .map(ReservationResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> listAgency(Long ownerUserId) {
+        AgencyRef agency = requireAgency(ownerUserId);
+        return reservationRepository.findByAgencyIdOrderByCreatedAtDesc(agency.id()).stream()
+                .map(ReservationResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> listAll() {
+        return reservationRepository.findAllByOrderByCreatedAtDesc().stream()
+                .map(ReservationResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ReservationResponse get(JwtUser user, Long id) {
+        Reservation reservation = findReservation(id);
+        checkReadAccess(user, reservation);
+        return ReservationResponse.from(reservation);
+    }
+
+    @Transactional
+    public ReservationResponse updateStatus(JwtUser user, Long id, ReservationStatus target) {
+        if (target == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le statut est obligatoire");
+        }
+
+        Reservation reservation = findReservation(id);
+        if (reservation.getStatus() == target) {
+            return ReservationResponse.from(reservation);
+        }
+
+        boolean admin = "ADMIN".equals(user.role());
+        if (!admin) {
+            AgencyRef agency = requireAgency(user.userId());
+            if (!reservation.getAgencyId().equals(agency.id())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Cette réservation n'appartient pas à votre agence");
+            }
+            if (!isAgencyTransitionAllowed(reservation.getStatus(), target)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Transition de statut non autorisée");
+            }
+        }
+
+        reservation.setStatus(target);
+        return ReservationResponse.from(reservationRepository.save(reservation));
+    }
+
+    @Transactional
+    public ReservationResponse cancel(JwtUser client, Long id) {
+        Reservation reservation = findReservation(id);
+        if (!reservation.getClientUserId().equals(client.userId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Cette réservation ne vous appartient pas");
+        }
+        if (reservation.getStatus() != ReservationStatus.PENDING
+                && reservation.getStatus() != ReservationStatus.CONFIRMED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette réservation ne peut plus être annulée");
+        }
+
+        reservation.setStatus(ReservationStatus.CANCELLED);
+        Reservation saved = reservationRepository.save(reservation);
+        notifyAgency(saved, "RESERVATION_CANCELLED", "Réservation annulée",
+                saved.getClientName() + " a annulé sa réservation " + saved.getReference()
+                        + " pour " + saved.getVehicleLabel() + ".");
+        return ReservationResponse.from(saved);
+    }
+
+    private void checkReadAccess(JwtUser user, Reservation reservation) {
+        if ("ADMIN".equals(user.role())) {
+            return;
+        }
+        if ("AGENCY".equals(user.role())) {
+            AgencyRef agency = requireAgency(user.userId());
+            if (!reservation.getAgencyId().equals(agency.id())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Cette réservation n'appartient pas à votre agence");
+            }
+            return;
+        }
+        if (!reservation.getClientUserId().equals(user.userId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Cette réservation ne vous appartient pas");
+        }
+    }
+
+    private boolean isAgencyTransitionAllowed(ReservationStatus from, ReservationStatus to) {
+        return switch (from) {
+            case PENDING -> to == ReservationStatus.CONFIRMED || to == ReservationStatus.REJECTED;
+            case CONFIRMED -> to == ReservationStatus.ONGOING;
+            case ONGOING -> to == ReservationStatus.COMPLETED;
+            default -> false;
+        };
+    }
+
+    private void validateDates(LocalDate startDate, LocalDate endDate) {
+        if (startDate == null || endDate == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Les dates de début et de fin sont obligatoires");
+        }
+        if (startDate.isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date de début ne peut pas être dans le passé");
+        }
+        if (!endDate.isAfter(startDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date de fin doit être postérieure à la date de début");
+        }
+        if (ChronoUnit.DAYS.between(startDate, endDate) > MAX_RENTAL_DAYS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La durée maximale d'une réservation est de " + MAX_RENTAL_DAYS + " jours");
+        }
+    }
+
+    private VehicleSnapshot lookupVehicle(Long vehicleId) {
+        try {
+            VehicleSnapshot vehicle = vehicleLookupClient.find(vehicleId);
+            if (vehicle == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Véhicule introuvable");
+            }
+            return vehicle;
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 404) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Véhicule introuvable");
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Le service des véhicules est momentanément indisponible");
+        } catch (ResourceAccessException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Le service des véhicules est momentanément indisponible");
+        }
+    }
+
+    private AgencyRef requireAgency(Long ownerUserId) {
+        AgencyRef agency;
+        try {
+            agency = agencyLookupClient.findOwner(ownerUserId);
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 404) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Créez d'abord la fiche de votre agence");
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Le service des agences est momentanément indisponible");
+        } catch (ResourceAccessException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Le service des agences est momentanément indisponible");
+        }
+
+        if (agency == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Créez d'abord la fiche de votre agence");
+        }
+        return agency;
+    }
+
+    private Reservation findReservation(Long id) {
+        return reservationRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Réservation introuvable"));
+    }
+
+    private String generateReference() {
+        String year = String.valueOf(LocalDate.now().getYear());
+        String suffix = UUID.randomUUID().toString().replace("-", "")
+                .substring(0, 8).toUpperCase(Locale.ROOT);
+        return "DRV-" + year + "-" + suffix;
+    }
+
+    private String resolvePickupCity(String requestedCity, String vehicleCity) {
+        String city = trimToNull(requestedCity);
+        return city == null ? vehicleCity : city;
+    }
+
+    private void notifyAgency(Reservation reservation, String type, String title, String message) {
+        try {
+            agencyLookupClient.notifyAgency(reservation.getAgencyId(), title, message, type);
+        } catch (Exception exception) {
+            log.warn("Impossible d'envoyer la notification à l'agence {} : {}",
+                    reservation.getAgencyId(), exception.getMessage());
+        }
+    }
+
+    private String trimToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+}
