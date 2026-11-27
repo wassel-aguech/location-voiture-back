@@ -1,0 +1,118 @@
+# Driveo · Plateforme de location de voitures
+
+Plateforme microservices de location de véhicules entre agences et clients. Le backend est en Spring Boot 3.4 / Spring Cloud 2024, le frontend en Angular 20 avec rendu serveur.
+
+## Architecture
+
+| Service | Port | Rôle | Base |
+| --- | --- | --- | --- |
+| discovery-server | 8761 | Annuaire Eureka | - |
+| api-gateway | 8080 | Point d'entrée unique et routage | - |
+| auth-service | 8082 | Émission des jetons JWT | - |
+| user-service | 8086 | Comptes, rôles, profils, mots de passe | location_user |
+| agency-service | 8083 | Fiches agences et statuts | location_agency |
+| vehicle-service | 8084 | Flotte de véhicules | location_vehicle |
+| reservation-service | 8085 | Réservations et cycle de vie | location_reservation |
+| notification-service | 8087 | Notifications des clients et agences | location_notification |
+
+Le frontend Angular appelle uniquement la gateway sur `http://localhost:8080/api`.
+
+## Prérequis
+
+- Java 17 ou plus
+- Node.js 20 ou plus
+- MySQL 8 accessible sur `localhost:3306` avec `root` / `0000`, ou Docker
+
+## Démarrage
+
+### 1. Base de données
+
+Avec le service MySQL local, aucune action n'est nécessaire : les schémas sont créés au démarrage.
+
+Avec Docker :
+
+```powershell
+docker compose up -d
+```
+
+### 2. Backend
+
+```powershell
+cd "locationVoiture back"
+.\start-all.ps1
+```
+
+Le script compile les modules, démarre les huit services dans l'ordre et attend leur endpoint de santé. Les journaux sont écrits dans `logs/`.
+
+Pour arrêter la plateforme :
+
+```powershell
+.\stop-all.ps1
+```
+
+Un test de bout en bout est disponible une fois la plateforme démarrée :
+
+```powershell
+.\smoke-test.ps1
+```
+
+### 3. Frontend
+
+```powershell
+cd "locationVoiture front"
+npm install
+npm start
+```
+
+L'application est disponible sur `http://localhost:4200`.
+
+## Comptes de démonstration
+
+| Rôle | Email | Mot de passe |
+| --- | --- | --- |
+| Administrateur | admin@driveo.tn | Admin@2026 |
+| Client | client@driveo.tn | Client@2026 |
+| Agence | agence@driveo.tn | Agence@2026 |
+| Agence | medina@driveo.tn | Agence@2026 |
+
+Les données de démonstration (agences, véhicules, réservations) sont créées automatiquement au premier démarrage. Elles peuvent être désactivées avec `SEED_DATA=false`.
+
+## Configuration
+
+Toutes les valeurs ont un défaut utilisable en local et peuvent être surchargées par variable d'environnement.
+
+| Variable | Défaut |
+| --- | --- |
+| `JWT_SECRET` | `change-this-secret-key-to-a-long-random-value-for-production` |
+| `JWT_EXPIRATION_MS` | `86400000` |
+| `INTERNAL_API_KEY` | `driveo-internal-api-key-2026-secure` |
+| `DB_USERNAME` / `DB_PASSWORD` | `root` / `0000` |
+| `EUREKA_URL` | `http://localhost:8761/eureka/` |
+| `SEED_DATA` | `true` |
+
+En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par des valeurs propres à l'environnement.
+
+## Sécurité
+
+- Les mots de passe sont hachés en BCrypt et stockés uniquement dans `user-service`.
+- `auth-service` ne conserve aucun utilisateur : il valide les identifiants auprès de `user-service` puis signe un JWT.
+- Les appels entre services utilisent l'en-tête `X-Internal-Key` vérifié en temps constant.
+- Les routes protégées sont validées par rôle : `CLIENT`, `AGENCY`, `ADMIN`.
+
+## Structure du dépôt
+
+```
+locationVoiture back/
+  discovery-server/
+  api-gateway/
+  auth-service/
+  user-service/
+  agency-service/
+  vehicle-service/
+  reservation-service/
+  notification-service/
+  docker-compose.yml
+  start-all.ps1
+  stop-all.ps1
+  smoke-test.ps1
+```

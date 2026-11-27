@@ -28,3 +28,5 @@ app:
     secret: ${JWT_SECRET:change-this-secret-key-to-a-long-random-value-for-production}
   internal:
     api-key: ${INTERNAL_API_KEY:driveo-internal-api-key-2026-secure}
+  seed:
+    enabled: ${SEED_DATA:true}
