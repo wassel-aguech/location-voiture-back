@@ -1,6 +1,6 @@
 # Driveo · Plateforme de location de voitures
 
-Plateforme microservices de location de véhicules entre agences et clients. Le backend est en Spring Boot 3.4 / Spring Cloud 2024, le frontend en Angular 20 avec rendu serveur.
+Plateforme microservices de location de véhicules entre agences et clients. Le backend est en Spring Boot 3.4 / Spring Cloud 2024, le frontend en Angular 17 avec rendu serveur.
 
 ## Architecture
 
@@ -134,6 +134,7 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 | GET / POST / DELETE | `/api/users/me/favorites` | client |
 | GET | `/api/users` et `/api/users/{id}` | admin |
 | PATCH | `/api/users/{id}/role` | admin |
+| GET | `/api/agencies` et `/api/agencies/{id}` | public |
 | GET | `/api/agencies/admin/all` | admin |
 | PATCH | `/api/agencies/{id}/status` | admin |
 | GET | `/api/vehicles` et `/api/vehicles/{id}` | public |
