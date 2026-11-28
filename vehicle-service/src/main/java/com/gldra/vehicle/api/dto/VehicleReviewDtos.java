@@ -41,6 +41,30 @@ public final class VehicleReviewDtos {
         }
     }
 
+    public record AdminReviewResponse(
+            Long id,
+            Long vehicleId,
+            String vehicleLabel,
+            Long userId,
+            String userName,
+            Integer rating,
+            String comment,
+            Instant createdAt,
+            Instant updatedAt) {
+        public static AdminReviewResponse from(VehicleReview review, String vehicleLabel) {
+            return new AdminReviewResponse(
+                    review.getId(),
+                    review.getVehicleId(),
+                    vehicleLabel,
+                    review.getUserId(),
+                    review.getUserName(),
+                    review.getRating(),
+                    review.getComment(),
+                    review.getCreatedAt(),
+                    review.getUpdatedAt());
+        }
+    }
+
     public record ReviewSummary(Double averageRating, long reviewCount) {
     }
 

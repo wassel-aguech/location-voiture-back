@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 public interface VehicleReviewRepository extends JpaRepository<VehicleReview, Long> {
     List<VehicleReview> findByVehicleIdOrderByCreatedAtDesc(Long vehicleId);
 
+    List<VehicleReview> findAllByOrderByCreatedAtDesc();
+
     Optional<VehicleReview> findByVehicleIdAndUserId(Long vehicleId, Long userId);
 
     long countByVehicleId(Long vehicleId);

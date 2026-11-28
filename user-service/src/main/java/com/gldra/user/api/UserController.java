@@ -53,8 +53,9 @@ public class UserController {
 
     @PatchMapping("/{id}/role")
     @PreAuthorize("hasRole('ADMIN')")
-    public UserDtos.UserResponse updateRole(@PathVariable Long id,
+    public UserDtos.UserResponse updateRole(@AuthenticationPrincipal JwtUser admin,
+                                            @PathVariable Long id,
                                             @Valid @RequestBody UserDtos.UpdateRoleRequest request) {
-        return userService.updateRole(id, request.role());
+        return userService.updateRole(admin.userId(), id, request.role());
     }
 }

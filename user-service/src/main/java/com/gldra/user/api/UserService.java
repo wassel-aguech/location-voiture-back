@@ -96,7 +96,11 @@ public class UserService {
     }
 
     @Transactional
-    public UserDtos.UserResponse updateRole(Long id, Role role) {
+    public UserDtos.UserResponse updateRole(Long adminUserId, Long id, Role role) {
+        if (id.equals(adminUserId) && role != Role.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Vous ne pouvez pas retirer votre propre rôle administrateur");
+        }
         User user = findUser(id);
         user.setRole(role);
         return UserDtos.UserResponse.from(userRepository.save(user));

@@ -8,10 +8,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.gldra.vehicle.api.dto.VehicleReviewDtos;
+import com.gldra.vehicle.domain.Vehicle;
 import com.gldra.vehicle.domain.VehicleRepository;
 import com.gldra.vehicle.domain.VehicleReview;
 import com.gldra.vehicle.domain.VehicleReviewRepository;
 import com.gldra.vehicle.security.JwtUser;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
@@ -105,6 +108,43 @@ class VehicleReviewServiceTest {
 
         assertThat(summary.averageRating()).isEqualTo(4.3);
         assertThat(summary.reviewCount()).isEqualTo(3);
+    }
+
+    @Test
+    void adminListEnrichesVehicleLabels() {
+        VehicleReview review = review(5L, 2L);
+        Vehicle vehicle = new Vehicle();
+        ReflectionTestUtils.setField(vehicle, "id", 5L);
+        vehicle.setBrand("Tesla");
+        vehicle.setModel("Model 3");
+        when(reviewRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(review));
+        when(vehicleRepository.findAllById(List.of(5L))).thenReturn(List.of(vehicle));
+
+        List<VehicleReviewDtos.AdminReviewResponse> reviews = reviewService.adminList();
+
+        assertThat(reviews).hasSize(1);
+        assertThat(reviews.get(0).vehicleLabel()).isEqualTo("Tesla Model 3");
+        assertThat(reviews.get(0).userName()).isEqualTo("Sami Ben Ali");
+    }
+
+    @Test
+    void adminDeleteRejectsUnknownReview() {
+        when(reviewRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> reviewService.adminDelete(99L))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void adminDeleteRemovesReview() {
+        VehicleReview review = review(5L, 2L);
+        when(reviewRepository.findById(8L)).thenReturn(Optional.of(review));
+
+        reviewService.adminDelete(8L);
+
+        verify(reviewRepository).delete(review);
     }
 
     private VehicleReview review(Long vehicleId, Long userId) {

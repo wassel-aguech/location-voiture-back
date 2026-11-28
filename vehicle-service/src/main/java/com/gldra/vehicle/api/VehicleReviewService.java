@@ -1,12 +1,15 @@
 package com.gldra.vehicle.api;
 
 import com.gldra.vehicle.api.dto.VehicleReviewDtos;
+import com.gldra.vehicle.domain.Vehicle;
 import com.gldra.vehicle.domain.VehicleRating;
 import com.gldra.vehicle.domain.VehicleRepository;
 import com.gldra.vehicle.domain.VehicleReview;
 import com.gldra.vehicle.domain.VehicleReviewRepository;
 import com.gldra.vehicle.security.JwtUser;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +47,32 @@ public class VehicleReviewService {
         return reviewRepository.findAllRatings().stream()
                 .map(VehicleReviewDtos.RatingResponse::from)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<VehicleReviewDtos.AdminReviewResponse> adminList() {
+        List<VehicleReview> reviews = reviewRepository.findAllByOrderByCreatedAtDesc();
+        List<Long> vehicleIds = reviews.stream()
+                .map(VehicleReview::getVehicleId)
+                .distinct()
+                .toList();
+        Map<Long, String> labels = vehicleRepository.findAllById(vehicleIds).stream()
+                .collect(Collectors.toMap(Vehicle::getId,
+                        vehicle -> vehicle.getBrand() + " " + vehicle.getModel()));
+        return reviews.stream()
+                .map(review -> VehicleReviewDtos.AdminReviewResponse.from(
+                        review,
+                        labels.getOrDefault(review.getVehicleId(),
+                                "Véhicule #" + review.getVehicleId())))
+                .toList();
+    }
+
+    @Transactional
+    public void adminDelete(Long reviewId) {
+        VehicleReview review = reviewRepository.findById(reviewId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Avis introuvable"));
+        reviewRepository.delete(review);
     }
 
     @Transactional

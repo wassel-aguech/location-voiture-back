@@ -31,6 +31,19 @@ public class VehicleReviewController {
         return reviewService.ratings();
     }
 
+    @GetMapping("/admin/reviews")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<VehicleReviewDtos.AdminReviewResponse> adminReviews() {
+        return reviewService.adminList();
+    }
+
+    @DeleteMapping("/admin/reviews/{reviewId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('ADMIN')")
+    public void adminDelete(@PathVariable Long reviewId) {
+        reviewService.adminDelete(reviewId);
+    }
+
     @GetMapping("/{vehicleId}/reviews")
     public List<VehicleReviewDtos.ReviewResponse> list(@PathVariable Long vehicleId) {
         return reviewService.list(vehicleId);
