@@ -17,6 +17,15 @@ Plateforme microservices de location de véhicules entre agences et clients. Le 
 
 Le frontend Angular appelle uniquement la gateway sur `http://localhost:8080/api`.
 
+## Fonctionnalités
+
+- Inscription et connexion avec JWT, rôles `CLIENT`, `AGENCY` et `ADMIN`.
+- Gestion des agences, de leur flotte et des réservations.
+- Notifications unifiées pour les clients et les agences.
+- Favoris: un client peut enregistrer et retirer des véhicules.
+- Avis: notation de 1 à 5 et commentaire, un avis par client et par véhicule, avec modification et suppression.
+- Profil: mise à jour du nom et du téléphone, changement de mot de passe.
+
 ## Prérequis
 
 - Java 17 ou plus
@@ -54,6 +63,12 @@ Un test de bout en bout est disponible une fois la plateforme démarrée :
 
 ```powershell
 .\smoke-test.ps1
+```
+
+Le scénario Phase 2 (favoris, avis, profil, mot de passe) est couvert par :
+
+```powershell
+.\phase2-test.ps1
 ```
 
 ### 3. Frontend
@@ -98,6 +113,25 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 - `auth-service` ne conserve aucun utilisateur : il valide les identifiants auprès de `user-service` puis signe un JWT.
 - Les appels entre services utilisent l'en-tête `X-Internal-Key` vérifié en temps constant.
 - Les routes protégées sont validées par rôle : `CLIENT`, `AGENCY`, `ADMIN`.
+- Les favoris et les avis sont limités aux comptes `CLIENT`. Chaque client ne peut publier qu'un avis par véhicule.
+
+## API principale
+
+| Méthode | Route | Accès |
+| --- | --- | --- |
+| POST | `/api/auth/register` | public |
+| POST | `/api/auth/login` | public |
+| GET / PUT | `/api/users/me` | authentifié |
+| PATCH | `/api/users/me/password` | authentifié |
+| GET / POST / DELETE | `/api/users/me/favorites` | client |
+| GET | `/api/vehicles` et `/api/vehicles/{id}` | public |
+| GET | `/api/vehicles/ratings` | public |
+| GET | `/api/vehicles/{id}/reviews` | public |
+| POST | `/api/vehicles/{id}/reviews` | client |
+| PUT / DELETE | `/api/vehicles/{id}/reviews/me` | client |
+| GET / POST | `/api/reservations` | client |
+| GET | `/api/notifications/me` | authentifié |
+
 
 ## Structure du dépôt
 
