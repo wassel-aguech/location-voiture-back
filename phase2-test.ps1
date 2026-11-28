@@ -19,7 +19,8 @@ function Invoke-Api {
     if ($null -ne $Body) {
         $params["Body"] = ($Body | ConvertTo-Json -Depth 6)
     }
-    return Invoke-RestMethod @params
+    $result = Invoke-RestMethod @params
+    foreach ($item in $result) { $item }
 }
 
 function Login {
