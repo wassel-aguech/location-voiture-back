@@ -25,6 +25,7 @@ Le frontend Angular appelle uniquement la gateway sur `http://localhost:8080/api
 - Favoris: un client peut enregistrer et retirer des véhicules.
 - Avis: notation de 1 à 5 et commentaire, un avis par client et par véhicule, avec modification et suppression.
 - Profil: mise à jour du nom et du téléphone, changement de mot de passe.
+- Administration: gestion des utilisateurs et de leurs rôles, suspension des agences, suivi des réservations et modération des avis.
 
 ## Prérequis
 
@@ -71,6 +72,12 @@ Le scénario Phase 2 (favoris, avis, profil, mot de passe) est couvert par :
 .\phase2-test.ps1
 ```
 
+Le scénario d'administration (rôles, agences, réservations, modération) est couvert par :
+
+```powershell
+.\admin-test.ps1
+```
+
 ### 3. Frontend
 
 ```powershell
@@ -114,6 +121,7 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 - Les appels entre services utilisent l'en-tête `X-Internal-Key` vérifié en temps constant.
 - Les routes protégées sont validées par rôle : `CLIENT`, `AGENCY`, `ADMIN`.
 - Les favoris et les avis sont limités aux comptes `CLIENT`. Chaque client ne peut publier qu'un avis par véhicule.
+- Les routes d'administration sont réservées au rôle `ADMIN`. Un administrateur ne peut pas retirer son propre rôle.
 
 ## API principale
 
@@ -124,12 +132,21 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 | GET / PUT | `/api/users/me` | authentifié |
 | PATCH | `/api/users/me/password` | authentifié |
 | GET / POST / DELETE | `/api/users/me/favorites` | client |
+| GET | `/api/users` et `/api/users/{id}` | admin |
+| PATCH | `/api/users/{id}/role` | admin |
+| GET | `/api/agencies/admin/all` | admin |
+| PATCH | `/api/agencies/{id}/status` | admin |
 | GET | `/api/vehicles` et `/api/vehicles/{id}` | public |
 | GET | `/api/vehicles/ratings` | public |
 | GET | `/api/vehicles/{id}/reviews` | public |
 | POST | `/api/vehicles/{id}/reviews` | client |
 | PUT / DELETE | `/api/vehicles/{id}/reviews/me` | client |
+| GET | `/api/vehicles/admin/all` | admin |
+| GET | `/api/vehicles/admin/reviews` | admin |
+| DELETE | `/api/vehicles/admin/reviews/{id}` | admin |
 | GET / POST | `/api/reservations` | client |
+| GET | `/api/reservations/admin/all` | admin |
+| PATCH | `/api/reservations/{id}/status` | agence ou admin |
 | GET | `/api/notifications/me` | authentifié |
 
 
@@ -149,4 +166,6 @@ locationVoiture back/
   start-all.ps1
   stop-all.ps1
   smoke-test.ps1
+  phase2-test.ps1
+  admin-test.ps1
 ```
