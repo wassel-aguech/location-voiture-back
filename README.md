@@ -23,7 +23,7 @@ Le frontend Angular appelle uniquement la gateway sur `http://localhost:8080/api
 - Gestion des agences, de leur flotte et des réservations.
 - Notifications unifiées pour les clients et les agences.
 - Favoris: un client peut enregistrer et retirer des véhicules.
-- Avis: notation de 1 à 5 et commentaire, un avis par client et par véhicule, avec modification et suppression.
+- Avis: notation de 1 à 5 et commentaire sur les véhicules et les agences, un avis par client et par cible, avec modification et suppression.
 - Profil: mise à jour du nom et du téléphone, changement de mot de passe.
 - Disponibilité: la recherche exclut les véhicules déjà réservés sur une période donnée.
 - Administration: gestion des utilisateurs et de leurs rôles, suspension des agences, suivi des réservations et modération des avis.
@@ -85,6 +85,12 @@ Le scénario de disponibilité (recherche par dates, exclusion des véhicules r�
 .\availability-test.ps1
 ```
 
+Le scénario des avis d'agences (publication, unicité, modification, modération) est couvert par :
+
+```powershell
+.\agency-review-test.ps1
+```
+
 ### 3. Frontend
 
 ```powershell
@@ -127,7 +133,7 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 - `auth-service` ne conserve aucun utilisateur : il valide les identifiants auprès de `user-service` puis signe un JWT.
 - Les appels entre services utilisent l'en-tête `X-Internal-Key` vérifié en temps constant.
 - Les routes protégées sont validées par rôle : `CLIENT`, `AGENCY`, `ADMIN`.
-- Les favoris et les avis sont limités aux comptes `CLIENT`. Chaque client ne peut publier qu'un avis par véhicule.
+- Les favoris et les avis sont limités aux comptes `CLIENT`. Chaque client ne peut publier qu'un avis par véhicule et par agence.
 - Les routes d'administration sont réservées au rôle `ADMIN`. Un administrateur ne peut pas retirer son propre rôle.
 - La disponibilité est calculée par `reservation-service` et exposée à `vehicle-service` via une route interne. La création d'une réservation revérifie le chevauchement pour éviter les doubles réservations.
 
@@ -143,6 +149,12 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 | GET | `/api/users` et `/api/users/{id}` | admin |
 | PATCH | `/api/users/{id}/role` | admin |
 | GET | `/api/agencies` et `/api/agencies/{id}` | public |
+| GET | `/api/agencies/ratings` | public |
+| GET | `/api/agencies/{id}/reviews` | public |
+| POST | `/api/agencies/{id}/reviews` | client |
+| PUT / DELETE | `/api/agencies/{id}/reviews/me` | client |
+| GET | `/api/agencies/admin/reviews` | admin |
+| DELETE | `/api/agencies/admin/reviews/{id}` | admin |
 | GET | `/api/agencies/admin/all` | admin |
 | PATCH | `/api/agencies/{id}/status` | admin |
 | GET | `/api/vehicles` (filtres `city`, `category`, `startDate`, `endDate`, ...) et `/api/vehicles/{id}` | public |
@@ -180,4 +192,5 @@ locationVoiture back/
   phase2-test.ps1
   admin-test.ps1
   availability-test.ps1
+  agency-review-test.ps1
 ```
