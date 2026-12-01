@@ -25,6 +25,7 @@ Le frontend Angular appelle uniquement la gateway sur `http://localhost:8080/api
 - Favoris: un client peut enregistrer et retirer des véhicules.
 - Avis: notation de 1 à 5 et commentaire, un avis par client et par véhicule, avec modification et suppression.
 - Profil: mise à jour du nom et du téléphone, changement de mot de passe.
+- Disponibilité: la recherche exclut les véhicules déjà réservés sur une période donnée.
 - Administration: gestion des utilisateurs et de leurs rôles, suspension des agences, suivi des réservations et modération des avis.
 
 ## Prérequis
@@ -78,6 +79,12 @@ Le scénario d'administration (rôles, agences, réservations, modération) est 
 .\admin-test.ps1
 ```
 
+Le scénario de disponibilité (recherche par dates, exclusion des véhicules réservés, endpoint interne) est couvert par :
+
+```powershell
+.\availability-test.ps1
+```
+
 ### 3. Frontend
 
 ```powershell
@@ -122,6 +129,7 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 - Les routes protégées sont validées par rôle : `CLIENT`, `AGENCY`, `ADMIN`.
 - Les favoris et les avis sont limités aux comptes `CLIENT`. Chaque client ne peut publier qu'un avis par véhicule.
 - Les routes d'administration sont réservées au rôle `ADMIN`. Un administrateur ne peut pas retirer son propre rôle.
+- La disponibilité est calculée par `reservation-service` et exposée à `vehicle-service` via une route interne. La création d'une réservation revérifie le chevauchement pour éviter les doubles réservations.
 
 ## API principale
 
@@ -137,7 +145,7 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 | GET | `/api/agencies` et `/api/agencies/{id}` | public |
 | GET | `/api/agencies/admin/all` | admin |
 | PATCH | `/api/agencies/{id}/status` | admin |
-| GET | `/api/vehicles` et `/api/vehicles/{id}` | public |
+| GET | `/api/vehicles` (filtres `city`, `category`, `startDate`, `endDate`, ...) et `/api/vehicles/{id}` | public |
 | GET | `/api/vehicles/ratings` | public |
 | GET | `/api/vehicles/{id}/reviews` | public |
 | POST | `/api/vehicles/{id}/reviews` | client |
@@ -149,6 +157,8 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 | GET | `/api/reservations/admin/all` | admin |
 | PATCH | `/api/reservations/{id}/status` | agence ou admin |
 | GET | `/api/notifications/me` | authentifié |
+
+Les routes `/api/internal/**` ne sont pas exposées par la gateway et exigent l'en-tête `X-Internal-Key`.
 
 
 ## Structure du dépôt
@@ -169,4 +179,5 @@ locationVoiture back/
   smoke-test.ps1
   phase2-test.ps1
   admin-test.ps1
+  availability-test.ps1
 ```
