@@ -4,6 +4,7 @@ import com.gldra.vehicle.api.dto.AgencyRef;
 import com.gldra.vehicle.api.dto.VehicleRequest;
 import com.gldra.vehicle.api.dto.VehicleResponse;
 import com.gldra.vehicle.client.AgencyLookupClient;
+import com.gldra.vehicle.client.ReservationLookupClient;
 import com.gldra.vehicle.domain.FuelType;
 import com.gldra.vehicle.domain.Transmission;
 import com.gldra.vehicle.domain.Vehicle;
@@ -12,9 +13,14 @@ import com.gldra.vehicle.domain.VehicleRepository;
 import com.gldra.vehicle.domain.VehicleReviewRepository;
 import com.gldra.vehicle.domain.VehicleStatus;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.Year;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,16 +30,21 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class VehicleService {
+    private static final Logger log = LoggerFactory.getLogger(VehicleService.class);
+
     private final VehicleRepository vehicleRepository;
     private final VehicleReviewRepository reviewRepository;
     private final AgencyLookupClient agencyLookupClient;
+    private final ReservationLookupClient reservationLookupClient;
 
     public VehicleService(VehicleRepository vehicleRepository,
                           VehicleReviewRepository reviewRepository,
-                          AgencyLookupClient agencyLookupClient) {
+                          AgencyLookupClient agencyLookupClient,
+                          ReservationLookupClient reservationLookupClient) {
         this.vehicleRepository = vehicleRepository;
         this.reviewRepository = reviewRepository;
         this.agencyLookupClient = agencyLookupClient;
+        this.reservationLookupClient = reservationLookupClient;
     }
 
     @Transactional(readOnly = true)
@@ -43,11 +54,15 @@ public class VehicleService {
                                         Transmission transmission,
                                         FuelType fuel,
                                         BigDecimal maxPrice,
-                                        Long agencyId) {
+                                        Long agencyId,
+                                        LocalDate startDate,
+                                        LocalDate endDate) {
         String normalizedQuery = normalize(query);
         String normalizedCity = normalize(city);
+        Set<Long> unavailable = resolveUnavailableVehicleIds(startDate, endDate);
 
         return vehicleRepository.findByStatusOrderByCreatedAtDesc(VehicleStatus.AVAILABLE).stream()
+                .filter(vehicle -> !unavailable.contains(vehicle.getId()))
                 .filter(vehicle -> agencyId == null || agencyId.equals(vehicle.getAgencyId()))
                 .filter(vehicle -> matchesCity(vehicle, normalizedCity))
                 .filter(vehicle -> category == null || category == vehicle.getCategory())
@@ -212,6 +227,27 @@ public class VehicleService {
         return haystack.contains(query)
                 || normalize(vehicle.getDescription()).contains(query)
                 || normalize(vehicle.getAgencyName()).contains(query);
+    }
+
+    private Set<Long> resolveUnavailableVehicleIds(LocalDate startDate, LocalDate endDate) {
+        if (startDate == null && endDate == null) {
+            return Set.of();
+        }
+        if (startDate == null || endDate == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Les deux dates sont obligatoires pour filtrer par disponibilité");
+        }
+        if (!endDate.isAfter(startDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date de fin doit être postérieure à la date de début");
+        }
+        try {
+            return new HashSet<>(reservationLookupClient.unavailableVehicleIds(startDate, endDate));
+        } catch (Exception exception) {
+            log.warn("Impossible de vérifier les disponibilités du {} au {} : {}",
+                    startDate, endDate, exception.getMessage());
+            return Set.of();
+        }
     }
 
     private String normalize(String value) {

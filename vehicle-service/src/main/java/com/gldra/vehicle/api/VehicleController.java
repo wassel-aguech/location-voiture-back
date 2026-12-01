@@ -9,7 +9,9 @@ import com.gldra.vehicle.domain.VehicleStatus;
 import com.gldra.vehicle.security.JwtUser;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -41,8 +43,13 @@ public class VehicleController {
                                         @RequestParam(required = false) Transmission transmission,
                                         @RequestParam(required = false) FuelType fuel,
                                         @RequestParam(required = false) BigDecimal maxPrice,
-                                        @RequestParam(required = false) Long agencyId) {
-        return vehicleService.search(query, city, category, transmission, fuel, maxPrice, agencyId);
+                                        @RequestParam(required = false) Long agencyId,
+                                        @RequestParam(required = false)
+                                        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+                                        @RequestParam(required = false)
+                                        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return vehicleService.search(query, city, category, transmission, fuel, maxPrice, agencyId,
+                startDate, endDate);
     }
 
     @GetMapping("/featured")

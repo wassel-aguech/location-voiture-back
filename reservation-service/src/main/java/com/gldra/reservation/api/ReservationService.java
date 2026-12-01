@@ -127,6 +127,12 @@ public class ReservationService {
     }
 
     @Transactional(readOnly = true)
+    public List<Long> unavailableVehicleIds(LocalDate startDate, LocalDate endDate) {
+        validateRange(startDate, endDate);
+        return reservationRepository.findUnavailableVehicleIds(startDate, endDate, BLOCKING_STATUSES);
+    }
+
+    @Transactional(readOnly = true)
     public ReservationResponse get(JwtUser user, Long id) {
         Reservation reservation = findReservation(id);
         checkReadAccess(user, reservation);
@@ -274,21 +280,25 @@ public class ReservationService {
     }
 
     private void validateDates(LocalDate startDate, LocalDate endDate) {
-        if (startDate == null || endDate == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Les dates de début et de fin sont obligatoires");
-        }
+        validateRange(startDate, endDate);
         if (startDate.isBefore(LocalDate.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "La date de début ne peut pas être dans le passé");
         }
-        if (!endDate.isAfter(startDate)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "La date de fin doit être postérieure à la date de début");
-        }
         if (ChronoUnit.DAYS.between(startDate, endDate) > MAX_RENTAL_DAYS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "La durée maximale d'une réservation est de " + MAX_RENTAL_DAYS + " jours");
+        }
+    }
+
+    private void validateRange(LocalDate startDate, LocalDate endDate) {
+        if (startDate == null || endDate == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Les dates de début et de fin sont obligatoires");
+        }
+        if (!endDate.isAfter(startDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date de fin doit être postérieure à la date de début");
         }
     }
 

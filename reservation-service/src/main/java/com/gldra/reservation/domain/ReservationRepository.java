@@ -26,4 +26,15 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
                               @Param("startDate") LocalDate startDate,
                               @Param("endDate") LocalDate endDate,
                               @Param("statuses") Collection<ReservationStatus> statuses);
+
+    @Query("""
+            select distinct reservation.vehicleId
+            from Reservation reservation
+            where reservation.status in :statuses
+              and reservation.startDate < :endDate
+              and reservation.endDate > :startDate
+            """)
+    List<Long> findUnavailableVehicleIds(@Param("startDate") LocalDate startDate,
+                                         @Param("endDate") LocalDate endDate,
+                                         @Param("statuses") Collection<ReservationStatus> statuses);
 }
