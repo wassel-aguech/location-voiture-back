@@ -26,6 +26,7 @@ Le frontend Angular appelle uniquement la gateway sur `http://localhost:8080/api
 - Avis: notation de 1 à 5 et commentaire sur les véhicules et les agences, un avis par client et par cible, avec modification et suppression.
 - Profil: mise à jour du nom et du téléphone, changement de mot de passe.
 - Disponibilité: la recherche exclut les véhicules déjà réservés sur une période donnée.
+- Indisponibilités planifiées: une agence peut bloquer un véhicule pour maintenance sur une période, ces dates sont exclues de la recherche et affichées comme occupées sur le calendrier public.
 - Administration: gestion des utilisateurs et de leurs rôles, suspension des agences, suivi des réservations et modération des avis.
 
 ## Prérequis
@@ -91,6 +92,12 @@ Le scénario des avis d'agences (publication, unicité, modification, modératio
 .\agency-review-test.ps1
 ```
 
+Le scénario des indisponibilités planifiées (création, calendrier, recherche, chevauchement, suppression) est couvert par :
+
+```powershell
+.\vehicle-block-test.ps1
+```
+
 ### 3. Frontend
 
 ```powershell
@@ -137,6 +144,7 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 - Les routes d'administration sont réservées au rôle `ADMIN`. Un administrateur ne peut pas retirer son propre rôle.
 - La disponibilité est calculée par `reservation-service` et exposée à `vehicle-service` via une route interne. La création d'une réservation revérifie le chevauchement pour éviter les doubles réservations.
 - `GET /api/vehicles/{id}/availability` renvoie les périodes occupées d'un véhicule sur une fenêtre de 366 jours maximum. Seules les dates sont exposées, sans aucune donnée client. Une erreur du service de réservation renvoie `503` plutôt qu'une disponibilité supposée.
+- Les indisponibilités planifiées par une agence sont stockées dans `vehicle-service` et fusionnées avec les réservations dans le calendrier public. Elles ne révèlent pas leur motif côté public.
 
 ## API principale
 
@@ -160,6 +168,8 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 | PATCH | `/api/agencies/{id}/status` | admin |
 | GET | `/api/vehicles` (filtres `city`, `category`, `startDate`, `endDate`, ...) et `/api/vehicles/{id}` | public |
 | GET | `/api/vehicles/{id}/availability` (paramètres `from` et `to`) | public |
+| GET / POST | `/api/vehicles/{id}/blocks` | agence |
+| DELETE | `/api/vehicles/{id}/blocks/{blockId}` | agence |
 | GET | `/api/vehicles/ratings` | public |
 | GET | `/api/vehicles/{id}/reviews` | public |
 | POST | `/api/vehicles/{id}/reviews` | client |
@@ -195,4 +205,5 @@ locationVoiture back/
   admin-test.ps1
   availability-test.ps1
   agency-review-test.ps1
+  vehicle-block-test.ps1
 ```
