@@ -1,7 +1,10 @@
 package com.gldra.vehicle.api;
 
 import com.gldra.vehicle.api.dto.AgencyRef;
+import com.gldra.vehicle.api.dto.BusyRangeResponse;
 import com.gldra.vehicle.api.dto.VehicleAvailabilityResponse;
+import com.gldra.vehicle.api.dto.VehicleBlockRequest;
+import com.gldra.vehicle.api.dto.VehicleBlockResponse;
 import com.gldra.vehicle.api.dto.VehicleRequest;
 import com.gldra.vehicle.api.dto.VehicleResponse;
 import com.gldra.vehicle.client.AgencyLookupClient;
@@ -9,6 +12,8 @@ import com.gldra.vehicle.client.ReservationLookupClient;
 import com.gldra.vehicle.domain.FuelType;
 import com.gldra.vehicle.domain.Transmission;
 import com.gldra.vehicle.domain.Vehicle;
+import com.gldra.vehicle.domain.VehicleBlock;
+import com.gldra.vehicle.domain.VehicleBlockRepository;
 import com.gldra.vehicle.domain.VehicleCategory;
 import com.gldra.vehicle.domain.VehicleRepository;
 import com.gldra.vehicle.domain.VehicleReviewRepository;
@@ -17,6 +22,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -37,15 +44,18 @@ public class VehicleService {
 
     private final VehicleRepository vehicleRepository;
     private final VehicleReviewRepository reviewRepository;
+    private final VehicleBlockRepository blockRepository;
     private final AgencyLookupClient agencyLookupClient;
     private final ReservationLookupClient reservationLookupClient;
 
     public VehicleService(VehicleRepository vehicleRepository,
                           VehicleReviewRepository reviewRepository,
+                          VehicleBlockRepository blockRepository,
                           AgencyLookupClient agencyLookupClient,
                           ReservationLookupClient reservationLookupClient) {
         this.vehicleRepository = vehicleRepository;
         this.reviewRepository = reviewRepository;
+        this.blockRepository = blockRepository;
         this.agencyLookupClient = agencyLookupClient;
         this.reservationLookupClient = reservationLookupClient;
     }
@@ -95,14 +105,63 @@ public class VehicleService {
     public VehicleAvailabilityResponse availability(Long id, LocalDate from, LocalDate to) {
         findVehicle(id);
         validateAvailabilityRange(from, to);
+
+        List<BusyRangeResponse> ranges = new ArrayList<>();
         try {
-            return new VehicleAvailabilityResponse(id, reservationLookupClient.busyRanges(id, from, to));
+            ranges.addAll(reservationLookupClient.busyRanges(id, from, to));
         } catch (Exception exception) {
             log.warn("Impossible de charger les indisponibilités du véhicule {} : {}",
                     id, exception.getMessage());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Le calendrier de disponibilité est momentanément indisponible");
         }
+
+        blockRepository.findByVehicleIdAndStartDateLessThanAndEndDateGreaterThanOrderByStartDateAsc(
+                        id, to, from)
+                .forEach(block -> ranges.add(clamp(block, from, to)));
+
+        return new VehicleAvailabilityResponse(id, mergeRanges(ranges));
+    }
+
+    @Transactional(readOnly = true)
+    public List<VehicleBlockResponse> listBlocks(Long ownerUserId, Long vehicleId) {
+        AgencyRef agency = requireActiveAgency(ownerUserId);
+        requireOwnedVehicle(agency, vehicleId);
+        return blockRepository.findByVehicleIdOrderByStartDateAsc(vehicleId).stream()
+                .map(VehicleBlockResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public VehicleBlockResponse createBlock(Long ownerUserId, Long vehicleId, VehicleBlockRequest request) {
+        AgencyRef agency = requireActiveAgency(ownerUserId);
+        requireOwnedVehicle(agency, vehicleId);
+        validateBlockRange(request.startDate(), request.endDate());
+
+        if (blockRepository.existsByVehicleIdAndStartDateLessThanAndEndDateGreaterThan(
+                vehicleId, request.endDate(), request.startDate())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette période chevauche une indisponibilité déjà planifiée");
+        }
+
+        VehicleBlock block = new VehicleBlock();
+        block.setVehicleId(vehicleId);
+        block.setAgencyId(agency.id());
+        block.setStartDate(request.startDate());
+        block.setEndDate(request.endDate());
+        block.setReason(trimToNull(request.reason()));
+        return VehicleBlockResponse.from(blockRepository.save(block));
+    }
+
+    @Transactional
+    public void deleteBlock(Long ownerUserId, Long vehicleId, Long blockId) {
+        AgencyRef agency = requireActiveAgency(ownerUserId);
+        requireOwnedVehicle(agency, vehicleId);
+        VehicleBlock block = blockRepository.findById(blockId)
+                .filter(item -> item.getVehicleId().equals(vehicleId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Indisponibilité introuvable"));
+        blockRepository.delete(block);
     }
 
     @Transactional(readOnly = true)
@@ -153,6 +212,7 @@ public class VehicleService {
         AgencyRef agency = requireActiveAgency(ownerUserId);
         Vehicle vehicle = requireOwnedVehicle(agency, vehicleId);
         reviewRepository.deleteByVehicleId(vehicleId);
+        blockRepository.deleteByVehicleId(vehicleId);
         vehicleRepository.delete(vehicle);
     }
 
@@ -228,6 +288,56 @@ public class VehicleService {
         }
     }
 
+    private void validateBlockRange(LocalDate startDate, LocalDate endDate) {
+        if (startDate == null || endDate == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Les dates de début et de fin sont obligatoires");
+        }
+        if (!endDate.isAfter(startDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date de fin doit être postérieure à la date de début");
+        }
+        if (startDate.isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date de début ne peut pas être dans le passé");
+        }
+        if (ChronoUnit.DAYS.between(startDate, endDate) > MAX_AVAILABILITY_WINDOW_DAYS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La période maximale est de " + MAX_AVAILABILITY_WINDOW_DAYS + " jours");
+        }
+    }
+
+    private BusyRangeResponse clamp(VehicleBlock block, LocalDate from, LocalDate to) {
+        LocalDate start = block.getStartDate().isAfter(from) ? block.getStartDate() : from;
+        LocalDate end = block.getEndDate().isBefore(to) ? block.getEndDate() : to;
+        return new BusyRangeResponse(start, end);
+    }
+
+    private List<BusyRangeResponse> mergeRanges(List<BusyRangeResponse> ranges) {
+        List<BusyRangeResponse> sorted = ranges.stream()
+                .filter(range -> range.startDate() != null
+                        && range.endDate() != null
+                        && range.startDate().isBefore(range.endDate()))
+                .sorted(Comparator.comparing(BusyRangeResponse::startDate))
+                .toList();
+
+        List<BusyRangeResponse> merged = new ArrayList<>();
+        for (BusyRangeResponse range : sorted) {
+            if (merged.isEmpty()) {
+                merged.add(range);
+                continue;
+            }
+            BusyRangeResponse last = merged.get(merged.size() - 1);
+            if (!range.startDate().isAfter(last.endDate())) {
+                LocalDate end = range.endDate().isAfter(last.endDate()) ? range.endDate() : last.endDate();
+                merged.set(merged.size() - 1, new BusyRangeResponse(last.startDate(), end));
+            } else {
+                merged.add(range);
+            }
+        }
+        return merged;
+    }
+
     private void apply(Vehicle vehicle, VehicleRequest request) {
         vehicle.setBrand(request.brand().trim());
         vehicle.setModel(request.model().trim());
@@ -273,13 +383,15 @@ public class VehicleService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "La date de fin doit être postérieure à la date de début");
         }
+        Set<Long> unavailable = new HashSet<>();
         try {
-            return new HashSet<>(reservationLookupClient.unavailableVehicleIds(startDate, endDate));
+            unavailable.addAll(reservationLookupClient.unavailableVehicleIds(startDate, endDate));
         } catch (Exception exception) {
             log.warn("Impossible de vérifier les disponibilités du {} au {} : {}",
                     startDate, endDate, exception.getMessage());
-            return Set.of();
         }
+        unavailable.addAll(blockRepository.findBlockedVehicleIds(startDate, endDate));
+        return unavailable;
     }
 
     private String normalize(String value) {

@@ -1,6 +1,8 @@
 package com.gldra.vehicle.api;
 
 import com.gldra.vehicle.api.dto.VehicleAvailabilityResponse;
+import com.gldra.vehicle.api.dto.VehicleBlockRequest;
+import com.gldra.vehicle.api.dto.VehicleBlockResponse;
 import com.gldra.vehicle.api.dto.VehicleRequest;
 import com.gldra.vehicle.api.dto.VehicleResponse;
 import com.gldra.vehicle.domain.FuelType;
@@ -89,6 +91,31 @@ public class VehicleController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return vehicleService.availability(id, from, to);
+    }
+
+    @GetMapping("/{id}/blocks")
+    @PreAuthorize("hasRole('AGENCY')")
+    public List<VehicleBlockResponse> blocks(@AuthenticationPrincipal JwtUser user,
+                                             @PathVariable Long id) {
+        return vehicleService.listBlocks(user.userId(), id);
+    }
+
+    @PostMapping("/{id}/blocks")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('AGENCY')")
+    public VehicleBlockResponse createBlock(@AuthenticationPrincipal JwtUser user,
+                                            @PathVariable Long id,
+                                            @Valid @RequestBody VehicleBlockRequest request) {
+        return vehicleService.createBlock(user.userId(), id, request);
+    }
+
+    @DeleteMapping("/{id}/blocks/{blockId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('AGENCY')")
+    public void deleteBlock(@AuthenticationPrincipal JwtUser user,
+                            @PathVariable Long id,
+                            @PathVariable Long blockId) {
+        vehicleService.deleteBlock(user.userId(), id, blockId);
     }
 
     @PutMapping("/{id}")
