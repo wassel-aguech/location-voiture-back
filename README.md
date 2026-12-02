@@ -136,6 +136,7 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 - Les favoris et les avis sont limités aux comptes `CLIENT`. Chaque client ne peut publier qu'un avis par véhicule et par agence.
 - Les routes d'administration sont réservées au rôle `ADMIN`. Un administrateur ne peut pas retirer son propre rôle.
 - La disponibilité est calculée par `reservation-service` et exposée à `vehicle-service` via une route interne. La création d'une réservation revérifie le chevauchement pour éviter les doubles réservations.
+- `GET /api/vehicles/{id}/availability` renvoie les périodes occupées d'un véhicule sur une fenêtre de 366 jours maximum. Seules les dates sont exposées, sans aucune donnée client. Une erreur du service de réservation renvoie `503` plutôt qu'une disponibilité supposée.
 
 ## API principale
 
@@ -158,6 +159,7 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 | GET | `/api/agencies/admin/all` | admin |
 | PATCH | `/api/agencies/{id}/status` | admin |
 | GET | `/api/vehicles` (filtres `city`, `category`, `startDate`, `endDate`, ...) et `/api/vehicles/{id}` | public |
+| GET | `/api/vehicles/{id}/availability` (paramètres `from` et `to`) | public |
 | GET | `/api/vehicles/ratings` | public |
 | GET | `/api/vehicles/{id}/reviews` | public |
 | POST | `/api/vehicles/{id}/reviews` | client |
