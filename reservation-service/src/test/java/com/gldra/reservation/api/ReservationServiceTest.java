@@ -7,9 +7,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.gldra.reservation.api.dto.BusyRangeResponse;
 import com.gldra.reservation.client.AgencyLookupClient;
 import com.gldra.reservation.client.NotificationClient;
 import com.gldra.reservation.client.VehicleLookupClient;
+import com.gldra.reservation.domain.Reservation;
 import com.gldra.reservation.domain.ReservationRepository;
 import java.time.LocalDate;
 import java.util.List;
@@ -73,5 +75,37 @@ class ReservationServiceTest {
         assertThat(result).containsExactly(3L, 7L);
         verify(reservationRepository).findUnavailableVehicleIds(
                 eq(startDate), eq(endDate), anyCollection());
+    }
+
+    @Test
+    void busyRangesRejectsMissingDates() {
+        assertThatThrownBy(() -> reservationService.busyRanges(3L, null, endDate))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void busyRangesRejectsWindowLongerThanOneYear() {
+        assertThatThrownBy(() -> reservationService.busyRanges(3L,
+                LocalDate.of(2026, 1, 1), LocalDate.of(2027, 1, 3)))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void busyRangesClampsReservationsToTheRequestedWindow() {
+        Reservation reservation = new Reservation();
+        reservation.setStartDate(LocalDate.of(2026, 12, 5));
+        reservation.setEndDate(LocalDate.of(2026, 12, 20));
+
+        when(reservationRepository.findOverlappingForVehicle(
+                eq(3L), eq(startDate), eq(endDate), anyCollection()))
+                .thenReturn(List.of(reservation));
+
+        List<BusyRangeResponse> result = reservationService.busyRanges(3L, startDate, endDate);
+
+        assertThat(result).containsExactly(new BusyRangeResponse(startDate, endDate));
     }
 }

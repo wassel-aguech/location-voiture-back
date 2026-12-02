@@ -1,6 +1,7 @@
 package com.gldra.vehicle.api;
 
 import com.gldra.vehicle.api.dto.AgencyRef;
+import com.gldra.vehicle.api.dto.VehicleAvailabilityResponse;
 import com.gldra.vehicle.api.dto.VehicleRequest;
 import com.gldra.vehicle.api.dto.VehicleResponse;
 import com.gldra.vehicle.client.AgencyLookupClient;
@@ -15,6 +16,7 @@ import com.gldra.vehicle.domain.VehicleStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Year;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -31,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class VehicleService {
     private static final Logger log = LoggerFactory.getLogger(VehicleService.class);
+    private static final int MAX_AVAILABILITY_WINDOW_DAYS = 366;
 
     private final VehicleRepository vehicleRepository;
     private final VehicleReviewRepository reviewRepository;
@@ -86,6 +89,20 @@ public class VehicleService {
     @Transactional(readOnly = true)
     public VehicleResponse get(Long id) {
         return VehicleResponse.from(findVehicle(id));
+    }
+
+    @Transactional(readOnly = true)
+    public VehicleAvailabilityResponse availability(Long id, LocalDate from, LocalDate to) {
+        findVehicle(id);
+        validateAvailabilityRange(from, to);
+        try {
+            return new VehicleAvailabilityResponse(id, reservationLookupClient.busyRanges(id, from, to));
+        } catch (Exception exception) {
+            log.warn("Impossible de charger les indisponibilités du véhicule {} : {}",
+                    id, exception.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Le calendrier de disponibilité est momentanément indisponible");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -193,6 +210,21 @@ public class VehicleService {
         if (year == null || year > nextYear) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "L'année du véhicule ne peut pas dépasser " + nextYear);
+        }
+    }
+
+    private void validateAvailabilityRange(LocalDate from, LocalDate to) {
+        if (from == null || to == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Les dates de début et de fin sont obligatoires");
+        }
+        if (!to.isAfter(from)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date de fin doit être postérieure à la date de début");
+        }
+        if (ChronoUnit.DAYS.between(from, to) > MAX_AVAILABILITY_WINDOW_DAYS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La période maximale est de " + MAX_AVAILABILITY_WINDOW_DAYS + " jours");
         }
     }
 

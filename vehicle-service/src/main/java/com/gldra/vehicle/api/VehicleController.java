@@ -1,5 +1,6 @@
 package com.gldra.vehicle.api;
 
+import com.gldra.vehicle.api.dto.VehicleAvailabilityResponse;
 import com.gldra.vehicle.api.dto.VehicleRequest;
 import com.gldra.vehicle.api.dto.VehicleResponse;
 import com.gldra.vehicle.domain.FuelType;
@@ -80,6 +81,14 @@ public class VehicleController {
     @GetMapping("/{id}")
     public VehicleResponse get(@PathVariable Long id) {
         return vehicleService.get(id);
+    }
+
+    @GetMapping("/{id}/availability")
+    public VehicleAvailabilityResponse availability(
+            @PathVariable Long id,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return vehicleService.availability(id, from, to);
     }
 
     @PutMapping("/{id}")

@@ -1,6 +1,7 @@
 package com.gldra.reservation.api;
 
 import com.gldra.reservation.api.dto.AgencyRef;
+import com.gldra.reservation.api.dto.BusyRangeResponse;
 import com.gldra.reservation.api.dto.CreateReservationRequest;
 import com.gldra.reservation.api.dto.ReservationResponse;
 import com.gldra.reservation.api.dto.VehicleSnapshot;
@@ -37,6 +38,7 @@ public class ReservationService {
             EnumSet.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED, ReservationStatus.ONGOING);
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final int MAX_RENTAL_DAYS = 60;
+    private static final int MAX_AVAILABILITY_WINDOW_DAYS = 366;
 
     private final ReservationRepository reservationRepository;
     private final VehicleLookupClient vehicleLookupClient;
@@ -130,6 +132,24 @@ public class ReservationService {
     public List<Long> unavailableVehicleIds(LocalDate startDate, LocalDate endDate) {
         validateRange(startDate, endDate);
         return reservationRepository.findUnavailableVehicleIds(startDate, endDate, BLOCKING_STATUSES);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BusyRangeResponse> busyRanges(Long vehicleId, LocalDate from, LocalDate to) {
+        if (vehicleId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le véhicule est obligatoire");
+        }
+        validateRange(from, to);
+        if (ChronoUnit.DAYS.between(from, to) > MAX_AVAILABILITY_WINDOW_DAYS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La période maximale est de " + MAX_AVAILABILITY_WINDOW_DAYS + " jours");
+        }
+        return reservationRepository.findOverlappingForVehicle(vehicleId, from, to, BLOCKING_STATUSES)
+                .stream()
+                .map(reservation -> new BusyRangeResponse(
+                        later(reservation.getStartDate(), from),
+                        earlier(reservation.getEndDate(), to)))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -300,6 +320,14 @@ public class ReservationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "La date de fin doit être postérieure à la date de début");
         }
+    }
+
+    private LocalDate later(LocalDate value, LocalDate bound) {
+        return value.isAfter(bound) ? value : bound;
+    }
+
+    private LocalDate earlier(LocalDate value, LocalDate bound) {
+        return value.isBefore(bound) ? value : bound;
     }
 
     private VehicleSnapshot lookupVehicle(Long vehicleId) {

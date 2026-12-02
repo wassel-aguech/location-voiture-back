@@ -1,5 +1,6 @@
 package com.gldra.reservation.api;
 
+import com.gldra.reservation.api.dto.BusyRangeResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDate;
@@ -8,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,6 +35,16 @@ public class InternalReservationController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
         verifyKey(key);
         return reservationService.unavailableVehicleIds(startDate, endDate);
+    }
+
+    @GetMapping("/vehicle/{vehicleId}/busy-ranges")
+    public List<BusyRangeResponse> busyRanges(
+            @RequestHeader(value = "X-Internal-Key", required = false) String key,
+            @PathVariable Long vehicleId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        verifyKey(key);
+        return reservationService.busyRanges(vehicleId, from, to);
     }
 
     private void verifyKey(String providedKey) {

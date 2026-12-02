@@ -37,4 +37,18 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     List<Long> findUnavailableVehicleIds(@Param("startDate") LocalDate startDate,
                                          @Param("endDate") LocalDate endDate,
                                          @Param("statuses") Collection<ReservationStatus> statuses);
+
+    @Query("""
+            select reservation
+            from Reservation reservation
+            where reservation.vehicleId = :vehicleId
+              and reservation.status in :statuses
+              and reservation.startDate < :to
+              and reservation.endDate > :from
+            order by reservation.startDate asc
+            """)
+    List<Reservation> findOverlappingForVehicle(@Param("vehicleId") Long vehicleId,
+                                                @Param("from") LocalDate from,
+                                                @Param("to") LocalDate to,
+                                                @Param("statuses") Collection<ReservationStatus> statuses);
 }

@@ -1,5 +1,6 @@
 package com.gldra.vehicle.client;
 
+import com.gldra.vehicle.api.dto.BusyRangeResponse;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,5 +30,17 @@ public class ReservationLookupClient {
                 .retrieve()
                 .body(Long[].class);
         return ids == null ? List.of() : List.of(ids);
+    }
+
+    public List<BusyRangeResponse> busyRanges(Long vehicleId, LocalDate from, LocalDate to) {
+        BusyRangeResponse[] ranges = restClient.get()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/api/internal/reservations/vehicle/{vehicleId}/busy-ranges")
+                        .queryParam("from", from)
+                        .queryParam("to", to)
+                        .build(vehicleId))
+                .retrieve()
+                .body(BusyRangeResponse[].class);
+        return ranges == null ? List.of() : List.of(ranges);
     }
 }
