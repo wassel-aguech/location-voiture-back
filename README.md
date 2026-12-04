@@ -7,7 +7,7 @@ Plateforme microservices de location de véhicules entre agences et clients. Le 
 | Service | Port | Rôle | Base |
 | --- | --- | --- | --- |
 | discovery-server | 8761 | Annuaire Eureka | - |
-| api-gateway | 8080 | Point d'entrée unique et routage | - |
+| api-gateway | 8090 | Point d'entrée unique et routage | - |
 | auth-service | 8082 | Émission des jetons JWT | - |
 | user-service | 8086 | Comptes, rôles, profils, mots de passe | location_user |
 | agency-service | 8083 | Fiches agences et statuts | location_agency |
@@ -15,7 +15,7 @@ Plateforme microservices de location de véhicules entre agences et clients. Le 
 | reservation-service | 8085 | Réservations et cycle de vie | location_reservation |
 | notification-service | 8087 | Notifications des clients et agences | location_notification |
 
-Le frontend Angular appelle uniquement la gateway sur `http://localhost:8080/api`.
+Le frontend Angular appelle uniquement la gateway sur `http://localhost:8090/api`.
 
 ## Fonctionnalités
 
