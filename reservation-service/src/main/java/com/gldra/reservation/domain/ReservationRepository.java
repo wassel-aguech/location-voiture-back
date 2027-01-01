@@ -14,6 +14,14 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     List<Reservation> findAllByOrderByCreatedAtDesc();
 
+    List<Reservation> findByStatusAndStartDateLessThanEqualAndEndDateGreaterThan(
+            ReservationStatus status, LocalDate startDate, LocalDate endDate);
+
+    List<Reservation> findByStatusAndEndDateLessThanEqual(ReservationStatus status, LocalDate endDate);
+
+    boolean existsByVehicleIdAndStatusAndStartDateLessThanEqualAndEndDateGreaterThan(
+            Long vehicleId, ReservationStatus status, LocalDate startDate, LocalDate endDate);
+
     @Query("""
             select case when count(reservation) > 0 then true else false end
             from Reservation reservation

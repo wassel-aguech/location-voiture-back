@@ -12,6 +12,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "vehicles")
@@ -67,6 +68,18 @@ public class Vehicle {
 
     @Column(name = "image_url", length = 500)
     private String imageUrl;
+
+    @Column(name = "next_oil_change_date")
+    private LocalDate nextOilChangeDate;
+
+    @Column(name = "next_revision_date")
+    private LocalDate nextRevisionDate;
+
+    @Column(name = "insurance_expiry_date")
+    private LocalDate insuranceExpiryDate;
+
+    @Column(name = "technical_inspection_date")
+    private LocalDate technicalInspectionDate;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -212,6 +225,38 @@ public class Vehicle {
 
     public void setImageUrl(String imageUrl) {
         this.imageUrl = imageUrl;
+    }
+
+    public LocalDate getNextOilChangeDate() {
+        return nextOilChangeDate;
+    }
+
+    public void setNextOilChangeDate(LocalDate nextOilChangeDate) {
+        this.nextOilChangeDate = nextOilChangeDate;
+    }
+
+    public LocalDate getNextRevisionDate() {
+        return nextRevisionDate;
+    }
+
+    public void setNextRevisionDate(LocalDate nextRevisionDate) {
+        this.nextRevisionDate = nextRevisionDate;
+    }
+
+    public LocalDate getInsuranceExpiryDate() {
+        return insuranceExpiryDate;
+    }
+
+    public void setInsuranceExpiryDate(LocalDate insuranceExpiryDate) {
+        this.insuranceExpiryDate = insuranceExpiryDate;
+    }
+
+    public LocalDate getTechnicalInspectionDate() {
+        return technicalInspectionDate;
+    }
+
+    public void setTechnicalInspectionDate(LocalDate technicalInspectionDate) {
+        this.technicalInspectionDate = technicalInspectionDate;
     }
 
     public VehicleStatus getStatus() {

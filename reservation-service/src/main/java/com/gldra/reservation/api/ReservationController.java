@@ -1,5 +1,6 @@
 package com.gldra.reservation.api;
 
+import com.gldra.reservation.api.dto.AgencyCancellationRequest;
 import com.gldra.reservation.api.dto.CreateReservationRequest;
 import com.gldra.reservation.api.dto.ReservationResponse;
 import com.gldra.reservation.domain.ReservationStatus;
@@ -60,11 +61,19 @@ public class ReservationController {
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasAnyRole('AGENCY', 'ADMIN')")
+    @PreAuthorize("hasRole('AGENCY')")
     public ReservationResponse updateStatus(@AuthenticationPrincipal JwtUser user,
                                             @PathVariable Long id,
                                             @RequestParam ReservationStatus status) {
         return reservationService.updateStatus(user, id, status);
+    }
+
+    @PatchMapping("/{id}/agency-cancel")
+    @PreAuthorize("hasRole('AGENCY')")
+    public ReservationResponse cancelByAgency(@AuthenticationPrincipal JwtUser user,
+                                              @PathVariable Long id,
+                                              @Valid @RequestBody AgencyCancellationRequest request) {
+        return reservationService.cancelByAgency(user, id, request.reason());
     }
 
     @PatchMapping("/{id}/cancel")

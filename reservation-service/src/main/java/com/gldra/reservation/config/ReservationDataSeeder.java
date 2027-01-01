@@ -49,10 +49,12 @@ public class ReservationDataSeeder implements CommandLineRunner {
         int days = endOffsetDays - startOffsetDays;
         jdbcTemplate.update("""
                 INSERT INTO reservations (id, reference, client_user_id, client_name, client_email,
+                                          client_first_name, client_last_name, client_age, client_phone,
                                           agency_id, agency_name, agency_owner_user_id, vehicle_id, vehicle_label,
                                           vehicle_image, pickup_city, start_date, end_date, days, daily_price,
                                           total_price, status, notes, created_at, updated_at)
                 VALUES (?, ?, 2, 'Sami Ben Ali', 'client@driveo.tn',
+                        'Sami', 'Ben Ali', 34, '+216 22 145 870',
                         ?, ?, ?, ?, ?,
                         ?, ?, DATE_ADD(CURDATE(), INTERVAL ? DAY), DATE_ADD(CURDATE(), INTERVAL ? DAY),
                         ?, ?, ?, ?, ?, NOW(), NOW())

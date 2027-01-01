@@ -21,13 +21,16 @@ Le frontend Angular appelle uniquement la gateway sur `http://localhost:8090/api
 
 - Inscription et connexion avec JWT, rôles `CLIENT`, `AGENCY` et `ADMIN`.
 - Gestion des agences, de leur flotte et des réservations.
+- Réservations: chaque demande client transmet le prénom, le nom, l'âge, la CIN, le téléphone et l'email du conducteur. L'agence confirme, refuse, démarre, termine ou annule avec motif. L'administrateur consulte toutes les réservations et leurs statuts en lecture seule.
+- Cycle de vie automatique: une réservation confirmée passe en cours le jour du départ et se termine à la date de retour, avec synchronisation du statut du véhicule.
+- Maintenance: chaque véhicule peut porter ses prochaines échéances (vidange, révision, assurance, contrôle technique). L'agence reçoit un rappel 10 jours avant, le jour prévu et en cas de retard.
 - Notifications unifiées pour les clients et les agences.
 - Favoris: un client peut enregistrer et retirer des véhicules.
 - Avis: notation de 1 à 5 et commentaire sur les véhicules et les agences, un avis par client et par cible, avec modification et suppression.
 - Profil: mise à jour du nom et du téléphone, changement de mot de passe.
 - Disponibilité: la recherche exclut les véhicules déjà réservés sur une période donnée.
 - Indisponibilités planifiées: une agence peut bloquer un véhicule pour maintenance sur une période, ces dates sont exclues de la recherche et affichées comme occupées sur le calendrier public.
-- Administration: gestion des utilisateurs et de leurs rôles, suspension des agences, suivi des réservations et modération des avis.
+- Administration: gestion des utilisateurs et de leurs rôles, suspension des agences, suivi en lecture seule des réservations, suivi de la maintenance et modération des avis.
 
 ## Prérequis
 
@@ -106,7 +109,7 @@ npm install
 npm start
 ```
 
-L'application est disponible sur `http://localhost:4200`.
+L'application est disponible sur `http://localhost:4200`. Si ce port est déjà utilisé, le frontend peut être servi sur `http://localhost:4201`, également autorisé par les configurations CORS.
 
 ## Comptes de démonstration
 
@@ -145,6 +148,9 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 - La disponibilité est calculée par `reservation-service` et exposée à `vehicle-service` via une route interne. La création d'une réservation revérifie le chevauchement pour éviter les doubles réservations.
 - `GET /api/vehicles/{id}/availability` renvoie les périodes occupées d'un véhicule sur une fenêtre de 366 jours maximum. Seules les dates sont exposées, sans aucune donnée client. Une erreur du service de réservation renvoie `503` plutôt qu'une disponibilité supposée.
 - Les indisponibilités planifiées par une agence sont stockées dans `vehicle-service` et fusionnées avec les réservations dans le calendrier public. Elles ne révèlent pas leur motif côté public.
+- Les informations du conducteur (prénom, nom, âge, CIN, téléphone) sont enregistrées dans la réservation au moment de la demande. Seuls le client concerné, l'agence propriétaire et l'administrateur peuvent consulter la réservation.
+- Seule l'agence propriétaire traite le cycle de vie d'une réservation et peut l'annuler avec un motif obligatoire. L'administrateur garde un accès en lecture seule aux réservations et à leurs statuts.
+- Les rappels de maintenance sont envoyés par `notification-service` uniquement à l'agence propriétaire du véhicule, via une route interne protégée.
 
 ## API principale
 
@@ -178,8 +184,13 @@ En production, `JWT_SECRET` et `INTERNAL_API_KEY` doivent être remplacés par d
 | GET | `/api/vehicles/admin/reviews` | admin |
 | DELETE | `/api/vehicles/admin/reviews/{id}` | admin |
 | GET / POST | `/api/reservations` | client |
+| GET | `/api/reservations/me` | client |
+| GET | `/api/reservations/agency` | agence |
+| GET | `/api/reservations/{id}` | client, agence concernée ou admin |
 | GET | `/api/reservations/admin/all` | admin |
-| PATCH | `/api/reservations/{id}/status` | agence ou admin |
+| PATCH | `/api/reservations/{id}/status` | agence |
+| PATCH | `/api/reservations/{id}/agency-cancel` | agence |
+| PATCH | `/api/reservations/{id}/cancel` | client |
 | GET | `/api/notifications/me` | authentifié |
 
 Les routes `/api/internal/**` ne sont pas exposées par la gateway et exigent l'en-tête `X-Internal-Key`.

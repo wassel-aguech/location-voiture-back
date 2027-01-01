@@ -90,7 +90,8 @@ public class VehicleService {
     @Transactional(readOnly = true)
     public List<VehicleResponse> featured(int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 24));
-        return vehicleRepository.findByStatusOrderByCreatedAtDesc(VehicleStatus.AVAILABLE).stream()
+        return vehicleRepository.findByStatusInOrderByCreatedAtDesc(
+                        List.of(VehicleStatus.AVAILABLE, VehicleStatus.RENTED)).stream()
                 .limit(safeLimit)
                 .map(VehicleResponse::from)
                 .toList();
@@ -203,6 +204,16 @@ public class VehicleService {
     public VehicleResponse updateStatus(Long ownerUserId, Long vehicleId, VehicleStatus status) {
         AgencyRef agency = requireActiveAgency(ownerUserId);
         Vehicle vehicle = requireOwnedVehicle(agency, vehicleId);
+        vehicle.setStatus(status);
+        return VehicleResponse.from(vehicleRepository.save(vehicle));
+    }
+
+    @Transactional
+    public VehicleResponse updateStatusInternal(Long vehicleId, VehicleStatus status) {
+        if (status == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le statut est obligatoire");
+        }
+        Vehicle vehicle = findVehicle(vehicleId);
         vehicle.setStatus(status);
         return VehicleResponse.from(vehicleRepository.save(vehicle));
     }
@@ -351,6 +362,10 @@ public class VehicleService {
         vehicle.setCity(request.city().trim());
         vehicle.setDescription(trimToNull(request.description()));
         vehicle.setImageUrl(trimToNull(request.imageUrl()));
+        vehicle.setNextOilChangeDate(request.nextOilChangeDate());
+        vehicle.setNextRevisionDate(request.nextRevisionDate());
+        vehicle.setInsuranceExpiryDate(request.insuranceExpiryDate());
+        vehicle.setTechnicalInspectionDate(request.technicalInspectionDate());
     }
 
     private boolean matchesCity(Vehicle vehicle, String city) {

@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$base = "http://localhost:8080/api"
+$base = "http://localhost:8090/api"
 $internalKey = "driveo-internal-api-key-2026-secure"
 
 function Invoke-Api {
@@ -70,6 +70,12 @@ Write-Host "   vehicule choisi : #$($vehicle.id) $($vehicle.label)"
 Write-Host "3. Creation d'une reservation sur cette periode" -ForegroundColor Cyan
 $created = Invoke-Api -Method Post -Path "/reservations" -Token $client.token -Body @{
     vehicleId = $vehicle.id
+    firstName = "Sami"
+    lastName  = "Ben Ali"
+    age       = 34
+    cin       = "12345678"
+    phone     = "+216 22 145 780"
+    driverEmail = "client@driveo.tn"
     startDate = $start
     endDate   = $end
     pickupCity = $vehicle.city

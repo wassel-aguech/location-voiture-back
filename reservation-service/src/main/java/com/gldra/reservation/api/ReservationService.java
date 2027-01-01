@@ -8,6 +8,7 @@ import com.gldra.reservation.api.dto.VehicleSnapshot;
 import com.gldra.reservation.client.AgencyLookupClient;
 import com.gldra.reservation.client.NotificationClient;
 import com.gldra.reservation.client.VehicleLookupClient;
+import com.gldra.reservation.client.VehicleStatusClient;
 import com.gldra.reservation.domain.Reservation;
 import com.gldra.reservation.domain.ReservationRepository;
 import com.gldra.reservation.domain.ReservationStatus;
@@ -44,15 +45,18 @@ public class ReservationService {
     private final VehicleLookupClient vehicleLookupClient;
     private final AgencyLookupClient agencyLookupClient;
     private final NotificationClient notificationClient;
+    private final VehicleStatusClient vehicleStatusClient;
 
     public ReservationService(ReservationRepository reservationRepository,
                               VehicleLookupClient vehicleLookupClient,
                               AgencyLookupClient agencyLookupClient,
-                              NotificationClient notificationClient) {
+                              NotificationClient notificationClient,
+                              VehicleStatusClient vehicleStatusClient) {
         this.reservationRepository = reservationRepository;
         this.vehicleLookupClient = vehicleLookupClient;
         this.agencyLookupClient = agencyLookupClient;
         this.notificationClient = notificationClient;
+        this.vehicleStatusClient = vehicleStatusClient;
     }
 
     @Transactional
@@ -78,8 +82,16 @@ public class ReservationService {
         Reservation reservation = new Reservation();
         reservation.setReference(generateReference());
         reservation.setClientUserId(client.userId());
-        reservation.setClientName(client.fullName() == null ? client.email() : client.fullName());
+        String firstName = request.firstName().trim();
+        String lastName = request.lastName().trim();
+        reservation.setClientFirstName(firstName);
+        reservation.setClientLastName(lastName);
+        reservation.setClientName(firstName + " " + lastName);
         reservation.setClientEmail(client.email());
+        reservation.setClientAge(request.age());
+        reservation.setClientCin(request.cin().trim());
+        reservation.setClientPhone(request.phone().trim());
+        reservation.setDriverEmail(request.driverEmail().trim().toLowerCase(Locale.ROOT));
         reservation.setAgencyId(vehicle.agencyId());
         reservation.setAgencyName(vehicle.agencyName());
         reservation.setAgencyOwnerUserId(lookupAgencyOwner(vehicle.agencyId()));
@@ -161,31 +173,67 @@ public class ReservationService {
 
     @Transactional
     public ReservationResponse updateStatus(JwtUser user, Long id, ReservationStatus target) {
+        if (!"AGENCY".equals(user.role())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Seule l'agence concernée peut traiter cette réservation");
+        }
         if (target == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le statut est obligatoire");
         }
 
         Reservation reservation = findReservation(id);
+        AgencyRef agency = requireAgency(user.userId());
+        if (!reservation.getAgencyId().equals(agency.id())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Cette réservation n'appartient pas à votre agence");
+        }
         if (reservation.getStatus() == target) {
             return ReservationResponse.from(reservation);
         }
-
-        boolean admin = "ADMIN".equals(user.role());
-        if (!admin) {
-            AgencyRef agency = requireAgency(user.userId());
-            if (!reservation.getAgencyId().equals(agency.id())) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "Cette réservation n'appartient pas à votre agence");
-            }
-            if (!isAgencyTransitionAllowed(reservation.getStatus(), target)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Transition de statut non autorisée");
-            }
+        if (!isAgencyTransitionAllowed(reservation.getStatus(), target)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Transition de statut non autorisée");
+        }
+        if (target == ReservationStatus.ONGOING) {
+            updateVehicleStatusOrFail(reservation.getVehicleId(), "RENTED");
+        } else if (target == ReservationStatus.COMPLETED) {
+            updateVehicleStatusOrFail(reservation.getVehicleId(), "AVAILABLE");
         }
 
         reservation.setStatus(target);
         Reservation saved = reservationRepository.save(reservation);
         notifyClientStatus(saved, target);
+        return ReservationResponse.from(saved);
+    }
+
+    @Transactional
+    public ReservationResponse cancelByAgency(JwtUser user, Long id, String reason) {
+        if (!"AGENCY".equals(user.role())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Seule l'agence concernée peut annuler cette réservation");
+        }
+        String cancellationReason = trimToNull(reason);
+        if (cancellationReason == null || cancellationReason.length() < 5) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Le motif d'annulation doit contenir au moins 5 caractères");
+        }
+
+        Reservation reservation = findReservation(id);
+        AgencyRef agency = requireAgency(user.userId());
+        if (!reservation.getAgencyId().equals(agency.id())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Cette réservation n'appartient pas à votre agence");
+        }
+        if (reservation.getStatus() != ReservationStatus.PENDING
+                && reservation.getStatus() != ReservationStatus.CONFIRMED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette réservation ne peut plus être annulée par l'agence");
+        }
+
+        reservation.setStatus(ReservationStatus.CANCELLED);
+        reservation.setCancellationReason(cancellationReason);
+        Reservation saved = reservationRepository.save(reservation);
+        notifyClientStatus(saved, ReservationStatus.CANCELLED);
         return ReservationResponse.from(saved);
     }
 
@@ -210,6 +258,18 @@ public class ReservationService {
                         + " pour " + saved.getVehicleLabel() + ".",
                 "/agence");
         return ReservationResponse.from(saved);
+    }
+
+    private void updateVehicleStatusOrFail(Long vehicleId, String status) {
+        try {
+            vehicleStatusClient.updateStatus(vehicleId, status);
+        } catch (RestClientResponseException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Le service des véhicules est momentanément indisponible");
+        } catch (ResourceAccessException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Le service des véhicules est momentanément indisponible");
+        }
     }
 
     private void notifyClientStatus(Reservation reservation, ReservationStatus status) {
@@ -240,6 +300,16 @@ public class ReservationService {
                 title = "Location terminée";
                 message = "Merci d'avoir loué " + reservation.getVehicleLabel()
                         + ". Nous espérons vous revoir bientôt.";
+            }
+            case CANCELLED -> {
+                type = "RESERVATION_CANCELLED";
+                title = "Réservation annulée";
+                message = "Votre réservation " + reservation.getReference() + " pour "
+                        + reservation.getVehicleLabel() + " a été annulée par "
+                        + reservation.getAgencyName() + ". Motif : "
+                        + (reservation.getCancellationReason() == null
+                                ? "annulation effectuée par l'agence."
+                                : reservation.getCancellationReason());
             }
             default -> {
                 return;
@@ -292,7 +362,8 @@ public class ReservationService {
 
     private boolean isAgencyTransitionAllowed(ReservationStatus from, ReservationStatus to) {
         return switch (from) {
-            case PENDING -> to == ReservationStatus.CONFIRMED || to == ReservationStatus.REJECTED;
+            case PENDING -> to == ReservationStatus.CONFIRMED
+                    || to == ReservationStatus.REJECTED;
             case CONFIRMED -> to == ReservationStatus.ONGOING;
             case ONGOING -> to == ReservationStatus.COMPLETED;
             default -> false;

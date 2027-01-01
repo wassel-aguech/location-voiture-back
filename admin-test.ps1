@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$base = "http://localhost:8080/api"
+$base = "http://localhost:8090/api"
 
 function Invoke-Api {
     param(
@@ -82,15 +82,17 @@ if ($agency) {
     Write-Host "   aucune agence disponible pour le test"
 }
 
-Write-Host "6. Changement de statut d'une reservation" -ForegroundColor Cyan
+Write-Host "6. Reservations en lecture seule pour l'admin" -ForegroundColor Cyan
 $pending = $reservations | Where-Object { $_.status -eq "PENDING" } | Select-Object -First 1
 if ($pending) {
-    $confirmed = Invoke-Api -Method Patch -Path "/reservations/$($pending.id)/status?status=CONFIRMED" -Token $admin.token
-    Write-Host "   confirmation $($pending.reference) : $(if ($confirmed.status -eq 'CONFIRMED') { 'OK' } else { 'ECHEC' })"
-    $restored = Invoke-Api -Method Patch -Path "/reservations/$($pending.id)/status?status=PENDING" -Token $admin.token
-    Write-Host "   restauration en attente : $(if ($restored.status -eq 'PENDING') { 'OK' } else { 'ECHEC' })"
+    Expect-Status -Status 403 -Label "modification du statut par admin" -Action {
+        Invoke-Api -Method Patch -Path "/reservations/$($pending.id)/status?status=CONFIRMED" -Token $admin.token
+    }
+    $unchanged = @(Invoke-Api -Method Get -Path "/reservations/admin/all" -Token $admin.token) |
+        Where-Object { $_.id -eq $pending.id } | Select-Object -First 1
+    Write-Host "   statut inchange ($($unchanged.status)) : $(if ($unchanged.status -eq 'PENDING') { 'OK' } else { 'ECHEC' })"
 } else {
-    Write-Host "   aucune reservation en attente pour le test"
+    Write-Host "   aucune reservation en attente pour verifier la lecture seule"
 }
 
 Write-Host "7. Moderation d'un avis" -ForegroundColor Cyan

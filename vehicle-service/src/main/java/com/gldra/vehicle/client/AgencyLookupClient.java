@@ -24,4 +24,11 @@ public class AgencyLookupClient {
                 .retrieve()
                 .body(AgencyRef.class);
     }
+
+    public AgencyRef findById(Long agencyId) {
+        return restClient.get()
+                .uri("/api/internal/agencies/{agencyId}", agencyId)
+                .retrieve()
+                .body(AgencyRef.class);
+    }
 }
