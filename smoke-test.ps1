@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$base = "http://localhost:8080/api"
+$base = "http://localhost:8090/api"
 
 function Invoke-Api {
     param(
@@ -76,6 +76,12 @@ $start = (Get-Date).AddDays(20).ToString("yyyy-MM-dd")
 $end = (Get-Date).AddDays(23).ToString("yyyy-MM-dd")
 $reservation = Invoke-Api -Method Post -Path "/reservations" -Token $client.token -Body @{
     vehicleId  = $vehicle.id
+    firstName  = "Sami"
+    lastName   = "Ben Ali"
+    age        = 34
+    cin        = "12345678"
+    phone      = "+216 22 145 780"
+    driverEmail = "client@driveo.tn"
     startDate  = $start
     endDate    = $end
     pickupCity = "Tunis"

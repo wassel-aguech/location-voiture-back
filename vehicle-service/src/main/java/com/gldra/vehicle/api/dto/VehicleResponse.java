@@ -7,6 +7,7 @@ import com.gldra.vehicle.domain.VehicleCategory;
 import com.gldra.vehicle.domain.VehicleStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 
 public record VehicleResponse(
         Long id,
@@ -27,6 +28,10 @@ public record VehicleResponse(
         String description,
         String imageUrl,
         VehicleStatus status,
+        LocalDate nextOilChangeDate,
+        LocalDate nextRevisionDate,
+        LocalDate insuranceExpiryDate,
+        LocalDate technicalInspectionDate,
         Instant createdAt,
         Instant updatedAt
 ) {
@@ -50,6 +55,10 @@ public record VehicleResponse(
                 vehicle.getDescription(),
                 vehicle.getImageUrl(),
                 vehicle.getStatus(),
+                vehicle.getNextOilChangeDate(),
+                vehicle.getNextRevisionDate(),
+                vehicle.getInsuranceExpiryDate(),
+                vehicle.getTechnicalInspectionDate(),
                 vehicle.getCreatedAt(),
                 vehicle.getUpdatedAt()
         );

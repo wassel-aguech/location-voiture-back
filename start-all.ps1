@@ -9,13 +9,13 @@ New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
 $services = @(
     @{ Name = "discovery-server";     Port = 8761; Dir = "discovery-server" },
-    @{ Name = "api-gateway";          Port = 8080; Dir = "api-gateway" },
+    @{ Name = "api-gateway";          Port = 8090; Dir = "api-gateway" },
     @{ Name = "auth-service";         Port = 8082; Dir = "auth-service" },
     @{ Name = "user-service";         Port = 8086; Dir = "user-service" },
     @{ Name = "agency-service";       Port = 8083; Dir = "agency-service" },
     @{ Name = "vehicle-service";      Port = 8084; Dir = "vehicle-service" },
-    @{ Name = "reservation-service";  Port = 8085; Dir = "reservation-service" },
-    @{ Name = "notification-service"; Port = 8087; Dir = "notification-service" }
+    @{ Name = "notification-service"; Port = 8087; Dir = "notification-service" },
+    @{ Name = "reservation-service";  Port = 8085; Dir = "reservation-service" }
 )
 
 if (-not $SkipBuild) {
@@ -73,7 +73,7 @@ foreach ($service in $services) {
 Write-Host ""
 Write-Host "Plateforme démarrée." -ForegroundColor Green
 Write-Host "  Eureka   : http://localhost:8761"
-Write-Host "  Gateway  : http://localhost:8080"
+Write-Host "  Gateway  : http://localhost:8090"
 Write-Host "  Frontend : cd `"locationVoiture front`" ; npm start"
 Write-Host "  Logs     : $logDir"
 Write-Host ""

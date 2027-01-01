@@ -33,6 +33,24 @@ public class Reservation {
     @Column(name = "client_email", nullable = false, length = 160)
     private String clientEmail;
 
+    @Column(name = "client_first_name", length = 60)
+    private String clientFirstName;
+
+    @Column(name = "client_last_name", length = 60)
+    private String clientLastName;
+
+    @Column(name = "client_age")
+    private Integer clientAge;
+
+    @Column(name = "client_cin", length = 8)
+    private String clientCin;
+
+    @Column(name = "client_phone", length = 30)
+    private String clientPhone;
+
+    @Column(name = "driver_email", length = 160)
+    private String driverEmail;
+
     @Column(name = "agency_id", nullable = false)
     private Long agencyId;
 
@@ -72,6 +90,9 @@ public class Reservation {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ReservationStatus status = ReservationStatus.PENDING;
+
+    @Column(name = "cancellation_reason", length = 1000)
+    private String cancellationReason;
 
     @Column(length = 1000)
     private String notes;
@@ -128,6 +149,54 @@ public class Reservation {
 
     public void setClientEmail(String clientEmail) {
         this.clientEmail = clientEmail;
+    }
+
+    public String getClientFirstName() {
+        return clientFirstName;
+    }
+
+    public void setClientFirstName(String clientFirstName) {
+        this.clientFirstName = clientFirstName;
+    }
+
+    public String getClientLastName() {
+        return clientLastName;
+    }
+
+    public void setClientLastName(String clientLastName) {
+        this.clientLastName = clientLastName;
+    }
+
+    public Integer getClientAge() {
+        return clientAge;
+    }
+
+    public void setClientAge(Integer clientAge) {
+        this.clientAge = clientAge;
+    }
+
+    public String getClientCin() {
+        return clientCin;
+    }
+
+    public void setClientCin(String clientCin) {
+        this.clientCin = clientCin;
+    }
+
+    public String getDriverEmail() {
+        return driverEmail;
+    }
+
+    public void setDriverEmail(String driverEmail) {
+        this.driverEmail = driverEmail;
+    }
+
+    public String getClientPhone() {
+        return clientPhone;
+    }
+
+    public void setClientPhone(String clientPhone) {
+        this.clientPhone = clientPhone;
     }
 
     public Long getAgencyId() {
@@ -232,6 +301,14 @@ public class Reservation {
 
     public void setStatus(ReservationStatus status) {
         this.status = status;
+    }
+
+    public String getCancellationReason() {
+        return cancellationReason;
+    }
+
+    public void setCancellationReason(String cancellationReason) {
+        this.cancellationReason = cancellationReason;
     }
 
     public String getNotes() {

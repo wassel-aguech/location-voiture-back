@@ -13,7 +13,7 @@ Start the discovery server first, then run:
 Gateway URL:
 
 ```text
-http://localhost:8080
+http://localhost:8090
 ```
 
 The gateway routes requests using Eureka service names. The target services will be added progressively.

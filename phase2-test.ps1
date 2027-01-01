@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$base = "http://localhost:8080/api"
+$base = "http://localhost:8090/api"
 
 function Invoke-Api {
     param(
